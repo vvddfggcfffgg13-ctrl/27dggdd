@@ -15,7 +15,7 @@ import type { OccasionId } from './data/occasions';
 import type { TemplateId } from './types/platform';
 
 type RouteState =
-  | { page: 'home' }
+  | { page: 'home'; scrollToExplore?: boolean }
   | { page: 'about' }
   | { page: 'experience' }
   | { page: 'dashboard' }
@@ -29,7 +29,7 @@ type RouteState =
       occasionId?: OccasionId;
       recipientName?: string;
     }
-  | { page: 'tree_editor'; editId?: string | null }
+  | { page: 'tree_editor'; editId?: string | null; initialTab?: 'appearance' | 'boxes' | 'wishes' }
   | { page: 'greeting'; id: string; preview?: boolean };
 
 function routeToUrl(r: RouteState): string {
@@ -61,6 +61,8 @@ function routeToUrl(r: RouteState): string {
       return r.editId ? `/tree?edit=${encodeURIComponent(r.editId)}` : '/tree';
     case 'greeting':
       return r.preview ? `/g/${r.id}?preview=1` : `/g/${r.id}`;
+    case 'home':
+      return r.scrollToExplore ? '/explore' : '/';
     default:
       return '/';
   }
@@ -80,6 +82,7 @@ function parseLocationFromPath(path: string, searchStr: string): RouteState {
   if (path === '/tree') {
     return { page: 'tree_editor', editId: search.get('edit') };
   }
+  if (path === '/explore') return { page: 'home', scrollToExplore: true };
   if (path === '/about') return { page: 'about' };
   if (path === '/experience') return { page: 'experience' };
   if (path === '/dashboard') return { page: 'dashboard' };
@@ -254,6 +257,7 @@ function PlatformRouter() {
     return (
       <GiftTreeEditorPage
         editId={route.editId}
+        initialTab={route.initialTab}
         onBackHome={() => navigate({ page: 'home' })}
         onOpenDashboard={() => navigate({ page: 'dashboard' })}
         onRequireAuth={(reason) =>
@@ -320,10 +324,11 @@ function PlatformRouter() {
 
   return (
     <PlatformHome
+      scrollToExplore={route.page === 'home' ? route.scrollToExplore : false}
       onCreateNew={(templateId, occasionId) =>
         navigate({ page: 'create', templateId, occasionId })
       }
-      onCreateTree={() => navigate({ page: 'tree_editor' })}
+      onCreateTree={(initialTab) => navigate({ page: 'tree_editor', initialTab })}
       onExploreDemo={() => navigate({ page: 'experience' })}
       onOpenDashboard={() => navigate({ page: 'dashboard' })}
       onOpenAccount={() => navigate({ page: 'account' })}

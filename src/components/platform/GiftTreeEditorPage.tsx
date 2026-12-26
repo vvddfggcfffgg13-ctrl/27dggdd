@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Clock,
   Eye,
+  EyeOff,
   Gift,
   Image as ImageIcon,
   Music,
@@ -43,6 +44,8 @@ import {
   ORNAMENT_SETS,
   TREE_BACKGROUNDS,
   TREE_STYLES,
+  WISH_ORNAMENT_COLORS,
+  WISH_ORNAMENT_SHAPES,
   createEmptyGiftTree,
   getTreeLocalDraftKey,
   giftTreeToGreetingDraft,
@@ -53,6 +56,8 @@ import {
   type OrnamentSetId,
   type TreeBackgroundId,
   type TreeStyleId,
+  type TreeWishItem,
+  type WishOrnamentShape,
 } from '../../types/giftTree';
 import type { GreetingMeta } from '../../types/platform';
 import { ParticleEngine } from '../ParticleEngine';
@@ -64,13 +69,14 @@ import { SiteFooter } from './SiteFooter';
 
 interface GiftTreeEditorPageProps {
   editId?: string | null;
+  initialTab?: TreeEditorTab;
   onBackHome: () => void;
   onOpenDashboard: () => void;
   onRequireAuth: (reason?: string) => void;
   onOpenPublicLink: (id: string) => void;
 }
 
-type TreeEditorTab = 'appearance' | 'boxes' | 'music_share';
+type TreeEditorTab = 'appearance' | 'boxes' | 'wishes' | 'music_share';
 
 interface SavedTreeLocalState {
   tree: GiftTreeDraft;
@@ -80,6 +86,7 @@ interface SavedTreeLocalState {
 
 export function GiftTreeEditorPage({
   editId,
+  initialTab,
   onBackHome,
   onOpenDashboard,
   onRequireAuth,
@@ -117,7 +124,11 @@ export function GiftTreeEditorPage({
     return '';
   });
 
-  const [activeTab, setActiveTab] = useState<TreeEditorTab>('appearance');
+  const [activeTab, setActiveTab] = useState<TreeEditorTab>(initialTab || 'appearance');
+  const [newWishAuthor, setNewWishAuthor] = useState('');
+  const [newWishText, setNewWishText] = useState('');
+  const [newWishShape, setNewWishShape] = useState<WishOrnamentShape>('lantern');
+  const [newWishColor, setNewWishColor] = useState<string>(WISH_ORNAMENT_COLORS[0].hex);
   const [mode, setMode] = useState<'editor' | 'preview'>('editor');
   const [selectedBoxId, setSelectedBoxId] = useState<string>(() => tree.boxes[0]?.id || '');
   const [loadingRecord, setLoadingRecord] = useState(Boolean(editId));
@@ -389,9 +400,46 @@ export function GiftTreeEditorPage({
     setNotice({ type: 'ok', text: t('تمت إعادة ضبط الشجرة إلى القالب الافتراضي.', 'Tree reset to default template.') });
   };
 
+  const handleAddOfficialWish = () => {
+    const trimmed = newWishText.trim();
+    if (trimmed.length < 2) return;
+    const current = tree.treeWishes || [];
+    if (current.length >= 24) return;
+    const wish: TreeWishItem = {
+      id: `wish-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      authorName: newWishAuthor.trim().slice(0, 48) || tree.ownerName || 'LUMORA',
+      text: trimmed.slice(0, 220),
+      ornamentShape: newWishShape,
+      color: newWishColor,
+      status: 'approved',
+      branchIndex: current.length % 12,
+      createdAtMs: Date.now(),
+    };
+    setTree((prev) => ({ ...prev, treeWishes: [...(prev.treeWishes || []), wish] }));
+    setNewWishText('');
+    setNewWishAuthor('');
+  };
+
+  const toggleWishStatus = (id: string) => {
+    setTree((prev) => ({
+      ...prev,
+      treeWishes: (prev.treeWishes || []).map((w) =>
+        w.id === id ? { ...w, status: w.status === 'approved' ? 'hidden' : 'approved' } : w
+      ),
+    }));
+  };
+
+  const removeWish = (id: string) => {
+    setTree((prev) => ({
+      ...prev,
+      treeWishes: (prev.treeWishes || []).filter((w) => w.id !== id),
+    }));
+  };
+
   const tabs: { key: TreeEditorTab; label: string; icon: typeof Trees }[] = [
     { key: 'appearance', label: t('الشجرة والمظهر', 'Tree & Style'), icon: Palette },
     { key: 'boxes', label: t(`صناديق الهدايا (${tree.boxes.length}/12)`, `Gift Boxes (${tree.boxes.length}/12)`), icon: Gift },
+    { key: 'wishes', label: t(`الأمنيات (${(tree.treeWishes || []).length})`, `Wishes (${(tree.treeWishes || []).length})`), icon: Sparkles },
     { key: 'music_share', label: t('الموسيقى والموعد', 'Music & Schedule'), icon: Music },
   ];
 
@@ -427,7 +475,7 @@ export function GiftTreeEditorPage({
               className="ios-glass-subtle inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-medium whitespace-nowrap"
             >
               <ArrowRight className={`h-3.5 w-3.5 ${isArabic ? '' : 'rotate-180'}`} />
-              <span className="hidden sm:inline">{user ? t('لحظاتي', 'My Moments') : t('الرئيسية', 'Home')}</span>
+              <span className="hidden sm:inline">{user ? t('تجاربي', 'My Experiences') : t('الرئيسية', 'Home')}</span>
             </button>
             <div className="hidden min-w-0 md:block">
               <p className="flex items-center gap-1.5 truncate text-sm font-semibold">
@@ -994,7 +1042,165 @@ export function GiftTreeEditorPage({
               </div>
             )}
 
-            {/* TAB 3: Music & Schedule */}
+            {/* TAB 3: Wishes Management */}
+            {activeTab === 'wishes' && (
+              <div className="space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-base font-semibold">
+                      {t('أمنيات شجرة لومورا', 'LUMORA Tree Wishes')}
+                    </h3>
+                    <p className="mt-1 text-xs opacity-68">
+                      {t(
+                        'أضف أمنيات مضيئة معلّقة على الأغصان، أو اسمح للزوار بتعليق أمنيات محلية ومشاركتها معك لإضافتها.',
+                        'Publish glowing wish ornaments directly on the tree, or let visitors hang wishes locally and share them with you.'
+                      )}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setTree((p) => ({ ...p, allowVisitorWishes: !(p.allowVisitorWishes ?? true) }))}
+                    className={`cursor-pointer rounded-full border px-4 py-1.5 text-xs font-semibold transition ${
+                      tree.allowVisitorWishes ?? true
+                        ? 'border-[#e5c57a] bg-[#e5c57a]/18 text-[#e5c57a]'
+                        : 'border-white/15 bg-white/[0.04] opacity-70'
+                    }`}
+                  >
+                    {tree.allowVisitorWishes ?? true
+                      ? t('تعليق أمنيات الزوار: مفعّل', 'Visitor Wishes: On')
+                      : t('تعليق أمنيات الزوار: متوقف', 'Visitor Wishes: Off')}
+                  </button>
+                </div>
+
+                {/* Add Official Wish Form */}
+                <div className="space-y-4 rounded-[24px] border border-white/10 bg-white/[0.03] p-5">
+                  <p className="text-xs font-semibold text-[#e5c57a]">
+                    {t('إضافة أمنية جديدة إلى الشجرة', 'Add an Official Wish')}
+                  </p>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <input
+                      type="text"
+                      maxLength={48}
+                      value={newWishAuthor}
+                      onChange={(e) => setNewWishAuthor(e.target.value)}
+                      placeholder={t('اسم الكاتب (مثال: سارة)', 'Author name (e.g., Layla)')}
+                      className="editor-input"
+                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                      {WISH_ORNAMENT_COLORS.map((c) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          aria-label={isArabic ? c.labelAr : c.labelEn}
+                          onClick={() => setNewWishColor(c.hex)}
+                          className={`h-7 w-7 cursor-pointer rounded-full border-2 transition ${
+                            newWishColor === c.hex ? 'scale-110 border-white ring-2 ring-[#e5c57a]' : 'border-white/25'
+                          }`}
+                          style={{ backgroundColor: c.hex }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {WISH_ORNAMENT_SHAPES.map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => setNewWishShape(s.id)}
+                        className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-medium transition ${
+                          newWishShape === s.id
+                            ? 'border-[#e5c57a] bg-[#e5c57a]/18 text-[#e5c57a]'
+                            : 'border-white/12 bg-white/[0.03] opacity-75'
+                        }`}
+                      >
+                        {isArabic ? s.labelAr : s.labelEn}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex flex-col gap-3 sm:flex-row">
+                    <input
+                      type="text"
+                      maxLength={220}
+                      value={newWishText}
+                      onChange={(e) => setNewWishText(e.target.value)}
+                      placeholder={t('اكتب نص الأمنية المضيئة...', 'Write the hanging wish message...')}
+                      className="editor-input flex-1"
+                    />
+                    <GlassButton
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      disabled={newWishText.trim().length < 2 || (tree.treeWishes || []).length >= 24}
+                      onClick={handleAddOfficialWish}
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>{t('إضافة للشجرة', 'Add Wish')}</span>
+                    </GlassButton>
+                  </div>
+                </div>
+
+                {/* Wish Moderation List */}
+                <div className="space-y-2.5">
+                  {(tree.treeWishes || []).length === 0 ? (
+                    <p className="py-8 text-center text-xs opacity-60">
+                      {t('لم تتم إضافة أي أمنيات بعد.', 'No official wishes added yet.')}
+                    </p>
+                  ) : (
+                    (tree.treeWishes || []).map((wish) => (
+                      <div
+                        key={wish.id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4"
+                      >
+                        <div className="flex min-w-0 flex-1 items-start gap-3">
+                          <span
+                            className="mt-1 h-4 w-4 shrink-0 rounded-full border border-white/40"
+                            style={{ backgroundColor: wish.color, boxShadow: `0 0 10px ${wish.color}` }}
+                          />
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold">
+                              {wish.authorName || 'LUMORA'}{' '}
+                              <span className="font-normal opacity-55">
+                                · {wish.status === 'approved' ? t('ظاهرة', 'Visible') : t('مخفية', 'Hidden')}
+                              </span>
+                            </p>
+                            <p className="mt-1 text-xs leading-relaxed opacity-80">{wish.text}</p>
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => toggleWishStatus(wish.id)}
+                            className="ios-glass-subtle inline-flex h-8 cursor-pointer items-center gap-1 rounded-full px-3 text-[11px]"
+                          >
+                            {wish.status === 'approved' ? (
+                              <>
+                                <EyeOff className="h-3 w-3" />
+                                <span>{t('إخفاء', 'Hide')}</span>
+                              </>
+                            ) : (
+                              <>
+                                <Eye className="h-3 w-3 text-[#e5c57a]" />
+                                <span>{t('إظهار', 'Show')}</span>
+                              </>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removeWish(wish.id)}
+                            aria-label={t('حذف الأمنية', 'Delete wish')}
+                            className="inline-flex h-8 cursor-pointer items-center justify-center rounded-full border border-red-400/25 bg-red-500/10 px-2.5 text-red-300"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* TAB 4: Music & Schedule */}
             {activeTab === 'music_share' && (
               <div className="space-y-7">
                 {/* Music */}
@@ -1168,8 +1374,8 @@ export function GiftTreeEditorPage({
                   <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-[#e5c57a]" />
                   <p>
                     {t(
-                      'تُحفظ شجرة الهدايا بأمان ضمن حسابك الحالي على MOMENTS دون الحاجة لأي تعديل في قاعدة البيانات، ويمكنك مشاركتها عبر الرابط المباشر أو رمز QR أو WhatsApp أو Telegram.',
-                      'Your Gift Tree is securely stored in your existing MOMENTS account with zero database changes, ready to share via direct link, QR code, WhatsApp, or Telegram.'
+                      'تُحفظ شجرة لومورا بأمان ضمن حسابك الحالي دون الحاجة لأي تعديل في قاعدة البيانات، ويمكنك مشاركتها عبر الرابط المباشر أو رمز QR أو WhatsApp أو Telegram.',
+                      'Your LUMORA Tree is securely stored in your existing account with zero database changes, ready to share via direct link, QR code, WhatsApp, or Telegram.'
                     )}
                   </p>
                 </div>

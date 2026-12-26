@@ -127,7 +127,7 @@ export function AdminPage({ onBackHome, onOpenLogin }: AdminPageProps) {
                   'Your account does not hold the admin custom claim (admin: true). Access is strictly enforced by Firestore security rules.'
                 )
               : t(
-                  'يرجى تسجيل الدخول بحساب مشرف مخوّل للوصول إلى لوحة إدارة منصة MOMENTS.',
+                  'يرجى تسجيل الدخول بحساب مشرف مخوّل للوصول إلى لوحة إدارة منصة LUMORA.',
                   'Please sign in with an authorized administrator account.'
                 )}
           </p>
@@ -171,7 +171,7 @@ export function AdminPage({ onBackHome, onOpenLogin }: AdminPageProps) {
           </button>
           <span className="inline-flex items-center gap-2 text-sm font-semibold text-[#e5c57a]">
             <ShieldCheck className="h-4 w-4" />
-            <span>{t('إدارة MOMENTS', 'MOMENTS Admin')}</span>
+            <span>{t('إدارة LUMORA', 'LUMORA Admin')}</span>
           </span>
           <div className="w-16" />
         </div>

@@ -34,8 +34,8 @@ export function ShareModal({
 
   const encodedText = encodeURIComponent(
     t(
-      `أعددت لك هدية رقمية خاصة عبر MOMENTS: ${title} ✨\n${shareUrl}`,
-      `I created a special digital gift for you on MOMENTS: ${title} ✨\n${shareUrl}`
+      `أعددت لك تجربة رقمية خاصة عبر LUMORA: ${title} ✨\n${shareUrl}`,
+      `I created a special digital experience for you on LUMORA: ${title} ✨\n${shareUrl}`
     )
   );
   const whatsappHref = `https://wa.me/?text=${encodedText}`;
@@ -85,8 +85,8 @@ export function ShareModal({
 
             {/* Social Share Preview Card */}
             <div className="mx-auto mt-4 rounded-2xl border border-[#e5c57a]/28 bg-[radial-gradient(circle_at_30%_20%,rgba(229,197,122,0.22),rgba(10,18,40,0.88))] p-4 text-start">
-              <div className="mb-1 flex items-center justify-between text-[10px] uppercase tracking-[0.18em] text-[#e5c57a]">
-                <span>MOMENTS</span>
+              <div className="mb-1 flex items-center justify-between text-[10px] uppercase tracking-[0.22em] text-[#e5c57a]">
+                <span>LUMORA</span>
                 <Sparkles className="h-3 w-3" />
               </div>
               <p className="text-sm font-semibold text-white">{title}</p>

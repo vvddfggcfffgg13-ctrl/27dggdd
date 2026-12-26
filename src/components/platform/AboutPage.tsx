@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { usePreferences } from '../../contexts/PreferencesContext';
 import { ParticleEngine } from '../ParticleEngine';
+import { LumoraMark } from '../lumora/LumoraBrand';
 import { GlassButton } from '../ui/GlassButton';
 import { GlassCard } from '../ui/GlassCard';
 import { SiteFooter } from './SiteFooter';
@@ -38,34 +39,52 @@ export function AboutPage({
 
   const highlights = [
     {
-      icon: Gift,
-      title: t('صندوق هدايا ثلاثي الأبعاد', '3D Interactive Gift Box'),
-      desc: t('تجربة فتح سينمائية مع رسائل أدبية وصور وموسيقى ومؤثرات مخصصة.', 'Cinematic unwrapping with literary letters, photos, music, and visual effects.'),
+      icon: Trees,
+      title: t('شجرة الهدايا والأمنيات — LUMORA Tree', 'LUMORA Gift & Wish Tree'),
+      desc: t(
+        'تجربة تفاعلية تجمع صناديق الهدايا الملوّنة مع أمنيات مضيئة معلّقة على الأغصان وتكبير وتحريك سلس ومشاركة فورية.',
+        'An interactive tree combining up to 12 gift boxes with hanging wish ornaments, smooth zoom & pan, and instant sharing.'
+      ),
     },
     {
-      icon: Trees,
-      title: t('شجرة الهدايا التفاعلية', 'Interactive Gift Tree'),
-      desc: t('شجرة قابلة للتخصيص بالكامل مع حتى 12 صندوق هدية وكونفيتي ومشاركة فورية.', 'Fully customizable tree with up to 12 gift boxes, confetti, and instant sharing.'),
+      icon: Gift,
+      title: t('صندوق هدايا ثلاثي الأبعاد وظرف تفاعلي', '3D Gift Box & Interactive Envelope'),
+      desc: t(
+        'تجربة فتح سينمائية مخصصة حسب القالب مع رسائل أدبية وصور وموسيقى ومؤثرات صوتية وبصرية اختيارية.',
+        'Cinematic reveal tailored to each template with literary letters, photos, music, and optional celebratory effects.'
+      ),
     },
     {
       icon: Dices,
-      title: t('ألعاب ومفاجآت تفاعلية', 'Mini-Games & Surprises'),
-      desc: t('طبقات مفاجأة، عجلة حظ، رسالة سرية، لعبة مطابقة الذكريات، واختبار شخصي.', 'Surprise layers, spin wheel, secret note reveal, memory match, and personal quiz.'),
+      title: t('8 تجارب رقمية وألعاب مفاجآت', '8 Experiences & Mini-Games'),
+      desc: t(
+        'كتاب ذكريات، جرة ذكريات، جدار أمنيات، رسائل مؤجلة، عجلة حظ، رسالة سرية، مطابقة البطاقات، واختبار شخصي.',
+        'Memory book, memory jar, wish wall, delayed secret letters, spin wheel, memory match, and personal quiz.'
+      ),
     },
     {
       icon: Clock,
       title: t('موعد فتح موثّق بالخادم', 'Server-Verified Scheduling'),
-      desc: t('عدّ تنازلي دقيق يُتحقق منه عبر الخادم لفتح هديتك في اللحظة المثالية تماماً.', 'Accurate server-verified countdown unlocking your gift at the exact right moment.'),
+      desc: t(
+        'عدّ تنازلي دقيق يُتحقق منه عبر الخادم لتُفتح رسائلك وهداياك في اللحظة المثالية تماماً.',
+        'Accurate server-verified countdown unlocking your messages and gifts at the exact right moment.'
+      ),
     },
     {
       icon: ShieldCheck,
-      title: t('خصوصية وأمان الوسائط', 'Private Signed Media'),
-      desc: t('تخزين خاص وآمن للصور والملفات الصوتية بروابط مؤقتة محمية.', 'Protected private storage for photos and audio delivered via expiring signed links.'),
+      title: t('خصوصية وأمان وتوافق كامل', 'Privacy, Security & Continuity'),
+      desc: t(
+        'حفظ آمن متوافق 100% مع جميع الهدايا والروابط والحسابات السابقة دون أي فقدان للبيانات.',
+        'Safe, additive storage keeping every existing gift, account, and shared link completely intact.'
+      ),
     },
     {
       icon: Sparkles,
-      title: t('تصميم iOS 26 وLiquid Glass', 'iOS 26 Liquid Glass Craft'),
-      desc: t('واجهة ثنائية اللغة (عربي/إنجليزي) بوضعين داكن وفاتح وأيقونات موحدة.', 'Bilingual AR/EN experience in dark and light modes with unified SF-style icons.'),
+      title: t('لغة تصميم iOS 26 Liquid Glass', 'iOS 26 Liquid Glass Craft'),
+      desc: t(
+        'واجهة ثنائية اللغة (عربي/إنجليزي) بوضعين داكن وفاتح، تنقل حديث للهاتف وسطح المكتب، وأيقونات موحّدة.',
+        'Bilingual AR/EN design in dark and light modes with fluid mobile bottom navigation and unified vector icons.'
+      ),
     },
   ];
 
@@ -79,21 +98,21 @@ export function AboutPage({
           <button
             type="button"
             onClick={onBackHome}
-            className="ios-glass-subtle inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-medium"
+            className="ios-glass-subtle inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs font-medium whitespace-nowrap"
           >
             <ArrowRight className={`h-4 w-4 ${isArabic ? '' : 'rotate-180'}`} />
             <span>{t('الرئيسية', 'Home')}</span>
           </button>
 
           <h1 className="text-sm font-semibold sm:text-base">
-            {t('حول التطبيق · MOMENTS', 'About MOMENTS')}
+            {t('حول منصة LUMORA', 'About LUMORA')}
           </h1>
 
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={toggleLanguage}
-              className="ios-glass-subtle inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-medium"
+              className="ios-glass-subtle inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-medium whitespace-nowrap"
             >
               <Globe className="h-3.5 w-3.5 text-[#e5c57a]" />
               <span>{lang === 'ar' ? 'EN' : 'عربي'}</span>
@@ -117,29 +136,29 @@ export function AboutPage({
       <main className="relative z-10 mx-auto max-w-5xl space-y-10 px-4 pb-16 pt-10 sm:px-6 sm:pt-14">
         {/* Hero Brand Card */}
         <section className="mx-auto max-w-2xl text-center">
-          <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-[22px] border border-[#e5c57a]/40 bg-[#e5c57a]/14 text-[#e5c57a] shadow-[0_18px_46px_-14px_rgba(232,201,125,0.45)]">
-            <Gift className="h-8 w-8" />
+          <div className="mx-auto mb-5 flex h-18 w-18 items-center justify-center rounded-[24px] border border-[#e5c57a]/40 bg-[#e5c57a]/12 shadow-[0_18px_46px_-14px_rgba(232,201,125,0.45)]">
+            <LumoraMark className="h-10 w-10" />
           </div>
-          <h2 className="font-display-en text-gold-gradient text-3xl font-bold tracking-[0.22em] sm:text-5xl">
-            MOMENTS
+          <h2 dir="ltr" className="font-display-en text-gold-gradient text-3xl font-bold tracking-[0.26em] sm:text-5xl">
+            LUMORA
           </h2>
           <p className="mt-2 text-sm font-medium text-[#e5c57a] sm:text-base">
-            Every Moment Deserves Something Special.
+            {t('كل لحظة تستحق السحر. · Every Moment Deserves Magic.', 'Every Moment Deserves Magic.')}
           </p>
           <p className="mx-auto mt-4 max-w-xl text-sm font-light leading-relaxed opacity-78 sm:text-base">
             {t(
-              'منصة رقمية فاخرة لصناعة الهدايا والمفاجآت والذكريات التفاعلية طوال العام — صُممت لتمنح كل مناسبة حضورها الاستثنائي ولمستها العاطفية الدافئة.',
-              'A refined digital platform for interactive gifts, celebrations, and timeless memories all year round — crafted to give every occasion a truly memorable reveal.'
+              'منصة رقمية عالمية لصناعة الهدايا والتجارب والذكريات التفاعلية طوال العام — صُممت لتمنح كل لحظة سحرها الخاص ولمستها العاطفية الدافئة.',
+              'A refined digital platform for interactive experiences, gifts, and timeless memories all year round — crafted to turn every moment into magic.'
             )}
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <GlassButton variant="primary" size="md" onClick={onCreateNew}>
               <Sparkles className="h-4 w-4" />
-              <span>{t('أنشئ لحظتك', 'Create a Moment')}</span>
+              <span>{t('أنشئ تجربة جديدة', 'Create Experience')}</span>
             </GlassButton>
             <GlassButton variant="secondary" size="md" onClick={onCreateTree}>
               <Trees className="h-4 w-4 text-[#e5c57a]" />
-              <span>{t('أنشئ شجرة هدايا', 'Create Gift Tree')}</span>
+              <span>{t('استكشف شجرة لومورا', 'Build LUMORA Tree')}</span>
             </GlassButton>
           </div>
         </section>
@@ -186,10 +205,10 @@ export function AboutPage({
             <div className="mx-auto my-5 h-px w-20 bg-gradient-to-r from-transparent via-[#e5c57a]/55 to-transparent" />
 
             <p dir="ltr" className="text-xs font-medium opacity-75 sm:text-sm">
-              © 2026 MOMENTS. All Rights Reserved.
+              © 2026 LUMORA. All Rights Reserved.
             </p>
 
-            <p className="mx-auto mt-4 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 text-[11px] opacity-72">
+            <p className="mx-auto mt-4 inline-flex items-center gap-1.5 text-[11px] opacity-72">
               <Heart className="h-3.5 w-3.5 text-[#e5c57a]" />
               <span>
                 {t(
@@ -207,8 +226,8 @@ export function AboutPage({
             <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#e5c57a]" />
             <p>
               {t(
-                'تُعرض الإيموجي بخط Apple Color Emoji الأصلي على أجهزة Apple، وبمجموعة Twemoji SVG المرخّصة (CC-BY 4.0) على أجهزة Android وWindows وLinux لضمان مظهر لوني موحّد ومتوافق قانونياً، مع أيقونات واجهة موحّدة مستوحاة من Apple SF Symbols عبر مكتبة Lucide.',
-                'Emojis render natively with Apple Color Emoji on Apple devices and with legally licensed Twemoji SVGs (CC-BY 4.0) on Android, Windows, and Linux for a crisp, unified appearance. Functional UI icons use unified Lucide vectors inspired by Apple SF Symbols.'
+                'تُعرض الإيموجي بخط Apple Color Emoji الأصلي على أجهزة Apple، وبمجموعة Twemoji SVG المرخّصة (CC-BY 4.0) على أجهزة Android وWindows وLinux لضمان مظهر لوني موحّد ومتوافق قانونياً، مع أيقونات واجهة موحّدة عبر مكتبة Lucide.',
+                'Emojis render natively with Apple Color Emoji on Apple devices and with licensed Twemoji SVGs (CC-BY 4.0) on Android, Windows, and Linux for a crisp, unified appearance. Functional UI icons use unified Lucide vectors.'
               )}
             </p>
           </div>

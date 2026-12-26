@@ -80,7 +80,7 @@ export function createEmptyDraft(templateId: TemplateId = 'apple_liquid_glass', 
     scenes: [...personalizationConfig.sceneOrder],
     music: {
       title: personalizationConfig.music.title,
-      artist: 'MOMENTS',
+      artist: 'LUMORA',
       url: '',
       coverUrl: personalizationConfig.music.coverArt,
       storagePath: '',
@@ -251,8 +251,8 @@ export async function saveGreeting(
     })),
     scenes: draft.scenes.length > 0 ? draft.scenes.slice(0, 8) : ['intro', 'letter', 'final'],
     music: {
-      title: draft.music.title.trim().slice(0, 140) || 'Moment Melody',
-      artist: draft.music.artist.trim().slice(0, 120) || 'MOMENTS',
+      title: draft.music.title.trim().slice(0, 140) || 'LUMORA Melody',
+      artist: draft.music.artist.trim().slice(0, 120) || 'LUMORA',
       url: sanitizeSafeUrl(draft.music.url),
       coverUrl: sanitizeSafeUrl(draft.music.coverUrl),
       storagePath: sanitizeSafeStoragePath(draft.music.storagePath),
@@ -539,8 +539,8 @@ export function hydrateDraftFromRecord(
     wishes: payload.wishes || [],
     scenes: payload.scenes || [...personalizationConfig.sceneOrder],
     music: payload.music || {
-      title: 'Moment Melody',
-      artist: 'MOMENTS',
+      title: 'LUMORA Melody',
+      artist: 'LUMORA',
       url: '',
       coverUrl: personalizationConfig.music.coverArt,
     },
@@ -587,7 +587,7 @@ export function buildExperienceConfigFromDraft(
     year:
       draft.occasionId === 'new_year'
         ? String(new Date().getFullYear() + 1)
-        : draft.customOccasion || occasion?.labelAr || 'MOMENTS',
+        : draft.customOccasion || occasion?.labelAr || 'LUMORA',
     sceneOrder: draft.scenes.length > 0 ? draft.scenes : [...personalizationConfig.sceneOrder],
     colors: {
       midnightBlack: preset.bgBase,
@@ -599,7 +599,7 @@ export function buildExperienceConfigFromDraft(
     },
     music: {
       title: draft.music.title || personalizationConfig.music.title,
-      artist: draft.music.artist || 'MOMENTS',
+      artist: draft.music.artist || 'LUMORA',
       src: draft.music.url || personalizationConfig.music.src,
       coverArt: draft.music.coverUrl || personalizationConfig.music.coverArt,
       fallbackDurationSec: personalizationConfig.music.fallbackDurationSec,

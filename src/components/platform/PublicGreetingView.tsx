@@ -219,7 +219,7 @@ export function PublicGreetingView({
           <div className="mt-6">
             <GlassButton variant="primary" size="md" onClick={onBackHome}>
               <ArrowRight className="h-4 w-4" />
-              <span>{t('العودة للرئيسية', 'Back to MOMENTS')}</span>
+              <span>{t('العودة للرئيسية', 'Back to LUMORA')}</span>
             </GlassButton>
           </div>
         </GlassCard>

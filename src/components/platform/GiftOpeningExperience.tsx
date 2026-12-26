@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
-import { Flag, Gift, PartyPopper, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { Flag, Gift, Mail, PartyPopper, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import { playCelebrationChime } from '../../utils/ambientAudio';
 import { usePreferences } from '../../contexts/PreferencesContext';
 import { getOccasionById } from '../../data/occasions';
 import {
@@ -39,13 +40,22 @@ export function GiftOpeningExperience({
   const [stage, setStage] = useState<'sealed' | 'opening' | 'opened'>(
     initialEffects.giftBox3d ? 'sealed' : 'opened'
   );
+  const [sfxEnabled, setSfxEnabled] = useState(true);
   const [confettiTrigger, setConfettiTrigger] = useState(0);
   const [showGames, setShowGames] = useState(false);
+  const isEnvelopeStyle = preset.openingStyle === 'envelope';
 
   const handleOpenGift = () => {
     if (stage !== 'sealed') return;
     setStage('opening');
     setConfettiTrigger((n) => n + 1);
+    if (sfxEnabled) {
+      try {
+        playCelebrationChime();
+      } catch {
+        // ignore audio context errors
+      }
+    }
     onInteraction?.();
     window.setTimeout(() => {
       setStage('opened');
@@ -54,6 +64,13 @@ export function GiftOpeningExperience({
 
   const triggerExtraSurprise = () => {
     setConfettiTrigger((n) => n + 1);
+    if (sfxEnabled) {
+      try {
+        playCelebrationChime();
+      } catch {
+        // ignore
+      }
+    }
     onInteraction?.();
   };
 
@@ -108,62 +125,100 @@ export function GiftOpeningExperience({
             </h1>
             <p className="mt-2.5 text-sm opacity-75">
               {draft.senderName
-                ? t(`مُرسلة من ${draft.senderName} عبر MOMENTS`, `From ${draft.senderName} via MOMENTS`)
-                : t('اضغط على صندوق الهدية لفتح المفاجأة', 'Tap the gift box to reveal your surprise')}
+                ? t(`مُرسلة من ${draft.senderName} عبر LUMORA`, `From ${draft.senderName} via LUMORA`)
+                : isEnvelopeStyle
+                  ? t('اضغط على الظرف لفتح رسالتك الخاصة', 'Tap the envelope to open your letter')
+                  : t('اضغط على صندوق الهدية لفتح المفاجأة', 'Tap the gift box to reveal your surprise')}
             </p>
 
-            {/* 3D Animated Gift Box */}
+            {/* Subtle SFX Toggle */}
             <button
               type="button"
-              onClick={handleOpenGift}
-              aria-label={t('افتح الهدية', 'Open Gift')}
-              className={`group relative mt-10 flex h-48 w-48 cursor-pointer items-center justify-center rounded-3xl transition-all duration-700 ${
-                stage === 'opening' ? 'scale-125 opacity-0 -translate-y-6' : 'animate-gift-float hover:scale-105'
-              }`}
-              style={{ perspective: '900px' }}
+              onClick={() => setSfxEnabled((s) => !s)}
+              className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1 text-[11px] opacity-80 backdrop-blur hover:opacity-100"
             >
-              {/* Lid */}
-              <div
-                className={`absolute left-1/2 top-5 z-20 h-10 w-40 -translate-x-1/2 rounded-xl border border-white/25 shadow-xl transition-all duration-700 ${
-                  stage === 'opening' ? '-translate-y-16 -rotate-12 opacity-0' : 'group-hover:-translate-y-2'
+              {sfxEnabled ? <Volume2 className="h-3 w-3" /> : <VolumeX className="h-3 w-3 opacity-60" />}
+              <span>{sfxEnabled ? t('مؤثرات صوتية مفعّلة', 'Chime SFX On') : t('صامت', 'SFX Off')}</span>
+            </button>
+
+            {/* Interactive Envelope OR 3D Gift Box */}
+            {isEnvelopeStyle ? (
+              <button
+                type="button"
+                onClick={handleOpenGift}
+                aria-label={t('افتح الظرف', 'Open Envelope')}
+                className={`group relative mt-8 flex h-44 w-64 cursor-pointer items-center justify-center rounded-2xl border border-white/20 shadow-[0_28px_60px_rgba(0,0,0,0.45)] transition-all duration-700 ${
+                  stage === 'opening' ? 'scale-110 -translate-y-6 opacity-0' : 'animate-gift-float hover:scale-105'
                 }`}
                 style={{
-                  background: `linear-gradient(145deg, ${preset.accent}, ${preset.accentSecondary})`,
+                  background: `linear-gradient(155deg, ${preset.bgBase}, rgba(255,255,255,0.08))`,
                 }}
               >
-                {/* Ribbon Bow */}
-                <div className="absolute left-1/2 top-0 h-full w-5 -translate-x-1/2 bg-white/30" />
+                {/* Envelope flap */}
                 <div
-                  className="absolute -top-4 left-1/2 h-5 w-10 -translate-x-1/2 rounded-full border-2 border-white/60"
-                  style={{ backgroundColor: preset.accent }}
-                />
-              </div>
-
-              {/* Box Body */}
-              <div
-                className="relative top-6 flex h-32 w-36 items-center justify-center rounded-2xl border border-white/20 shadow-[0_28px_60px_rgba(0,0,0,0.55)]"
-                style={{
-                  background: `linear-gradient(160deg, ${preset.bgBase}, #172038)`,
-                }}
-              >
-                <div
-                  className="h-full w-5 opacity-90"
+                  className={`absolute inset-x-0 top-0 h-24 origin-top transition-transform duration-700 ${
+                    stage === 'opening' ? 'scale-y-0' : 'group-hover:-translate-y-1'
+                  }`}
                   style={{
+                    clipPath: 'polygon(0 0, 50% 100%, 100% 0)',
                     background: `linear-gradient(180deg, ${preset.accent}, ${preset.accentSecondary})`,
+                    opacity: 0.9,
                   }}
                 />
+                {/* Wax seal */}
                 <div
-                  className="absolute left-0 top-1/2 h-4 w-full -translate-y-1/2 opacity-80"
+                  className="relative z-10 flex h-12 w-12 items-center justify-center rounded-full border-2 border-white/60 shadow-lg"
+                  style={{ backgroundColor: preset.accent }}
+                >
+                  <Mail className="h-5 w-5 text-[#171206]" />
+                </div>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleOpenGift}
+                aria-label={t('افتح الهدية', 'Open Gift')}
+                className={`group relative mt-8 flex h-48 w-48 cursor-pointer items-center justify-center rounded-3xl transition-all duration-700 ${
+                  stage === 'opening' ? 'scale-125 opacity-0 -translate-y-6' : 'animate-gift-float hover:scale-105'
+                }`}
+                style={{ perspective: '900px' }}
+              >
+                <div
+                  className={`absolute left-1/2 top-5 z-20 h-10 w-40 -translate-x-1/2 rounded-xl border border-white/25 shadow-xl transition-all duration-700 ${
+                    stage === 'opening' ? '-translate-y-16 -rotate-12 opacity-0' : 'group-hover:-translate-y-2'
+                  }`}
                   style={{
-                    background: `linear-gradient(90deg, ${preset.accent}, ${preset.accentSecondary})`,
+                    background: `linear-gradient(145deg, ${preset.accent}, ${preset.accentSecondary})`,
                   }}
-                />
-                <Gift
-                  className="absolute h-10 w-10 drop-shadow"
-                  style={{ color: '#fff8ea' }}
-                />
-              </div>
-            </button>
+                >
+                  <div className="absolute left-1/2 top-0 h-full w-5 -translate-x-1/2 bg-white/30" />
+                  <div
+                    className="absolute -top-4 left-1/2 h-5 w-10 -translate-x-1/2 rounded-full border-2 border-white/60"
+                    style={{ backgroundColor: preset.accent }}
+                  />
+                </div>
+                <div
+                  className="relative top-6 flex h-32 w-36 items-center justify-center rounded-2xl border border-white/20 shadow-[0_28px_60px_rgba(0,0,0,0.55)]"
+                  style={{
+                    background: `linear-gradient(160deg, ${preset.bgBase}, #172038)`,
+                  }}
+                >
+                  <div
+                    className="h-full w-5 opacity-90"
+                    style={{
+                      background: `linear-gradient(180deg, ${preset.accent}, ${preset.accentSecondary})`,
+                    }}
+                  />
+                  <div
+                    className="absolute left-0 top-1/2 h-4 w-full -translate-y-1/2 opacity-80"
+                    style={{
+                      background: `linear-gradient(90deg, ${preset.accent}, ${preset.accentSecondary})`,
+                    }}
+                  />
+                  <Gift className="absolute h-10 w-10 drop-shadow" style={{ color: '#fff8ea' }} />
+                </div>
+              </button>
+            )}
 
             <button
               type="button"

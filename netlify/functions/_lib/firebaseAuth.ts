@@ -12,13 +12,12 @@ export interface VerifiedFirebaseUser {
 }
 
 export function getFirebaseProjectId(): string {
-  return process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || 'gen-lang-client-0796577041';
+  return process.env.FIREBASE_PROJECT_ID || 'gen-lang-client-0796577041';
 }
 
 export function getFirestoreDatabaseId(): string {
   return (
     process.env.FIREBASE_FIRESTORE_DATABASE_ID ||
-    process.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID ||
     'ai-studio-anewyearforyou-b11035aa-26cf-4cac-8fff-37e7b22e2543'
   );
 }

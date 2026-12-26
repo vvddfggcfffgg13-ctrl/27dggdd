@@ -225,6 +225,42 @@ export const BOX_COLOR_SWATCHES = [
   { id: 'violet', labelAr: 'بنفسجي هادئ', labelEn: 'Twilight Violet', hex: '#422c68', ribbon: '#f0c8ff' },
 ] as const;
 
+export type WishOrnamentShape = 'lantern' | 'star' | 'heart' | 'pearl' | 'ribbon';
+export type TreeWishStatus = 'approved' | 'pending' | 'hidden';
+
+export interface TreeWishItem {
+  id: string;
+  authorName: string;
+  text: string;
+  ornamentShape: WishOrnamentShape;
+  color: string;
+  status: TreeWishStatus;
+  branchIndex: number;
+  createdAtMs: number;
+  isLocal?: boolean;
+}
+
+export const WISH_ORNAMENT_COLORS = [
+  { id: 'gold', hex: '#f5d78c', labelAr: 'ذهبي مضيء', labelEn: 'Luminous Gold' },
+  { id: 'pearl', hex: '#f8fafc', labelAr: 'لؤلؤ نقي', labelEn: 'Pure Pearl' },
+  { id: 'rose', hex: '#f4b6c2', labelAr: 'وردي ناعم', labelEn: 'Soft Rose' },
+  { id: 'aurora', hex: '#6fd1b8', labelAr: 'أخضر الشفق', labelEn: 'Aurora Mint' },
+  { id: 'ice', hex: '#8dc2ff', labelAr: 'أزرق سماوي', labelEn: 'Sky Ice' },
+  { id: 'lavender', hex: '#d8b4fe', labelAr: 'بنفسجي حالم', labelEn: 'Dream Lavender' },
+] as const;
+
+export const WISH_ORNAMENT_SHAPES: {
+  id: WishOrnamentShape;
+  labelAr: string;
+  labelEn: string;
+}[] = [
+  { id: 'lantern', labelAr: 'فانوس', labelEn: 'Lantern' },
+  { id: 'star', labelAr: 'نجمة', labelEn: 'Star' },
+  { id: 'heart', labelAr: 'قلب', labelEn: 'Heart' },
+  { id: 'pearl', labelAr: 'لؤلؤة', labelEn: 'Pearl' },
+  { id: 'ribbon', labelAr: 'شريطة', labelEn: 'Ribbon' },
+];
+
 export interface GiftBoxItem {
   id: string;
   senderName: string;
@@ -257,6 +293,8 @@ export interface GiftTreeDraft {
   unlockLocalDateTime: string;
   timezone: string;
   boxes: GiftBoxItem[];
+  allowVisitorWishes?: boolean;
+  treeWishes?: TreeWishItem[];
   status?: GreetingStatus;
   viewsCount?: number;
   interactionsCount?: number;
@@ -264,9 +302,9 @@ export interface GiftTreeDraft {
 
 export function createEmptyGiftTree(): GiftTreeDraft {
   return {
-    title: 'شجرة الهدايا الخاصة بي',
+    title: 'شجرة لومورا الخاصة بي',
     ownerName: '',
-    welcomeMessage: 'اختر صندوقاً من تحت الشجرة لتفتح هديتك ومفاجأتك الخاصة ✨',
+    welcomeMessage: 'اختر صندوقاً من تحت الشجرة أو علّق أمنية مضيئة على أغصانها ✨',
     styleId: 'royal_pine',
     backgroundId: 'midnight_sky',
     ornamentSetId: 'champagne_gold',
@@ -276,12 +314,35 @@ export function createEmptyGiftTree(): GiftTreeDraft {
     enableConfetti: true,
     musicEnabled: false,
     musicTitle: '',
-    musicArtist: 'MOMENTS',
+    musicArtist: 'LUMORA',
     musicUrl: '',
     musicStoragePath: '',
     openMode: 'immediate',
     unlockLocalDateTime: DEFAULT_UNLOCK_LOCAL,
     timezone: DEFAULT_TIMEZONE,
+    allowVisitorWishes: true,
+    treeWishes: [
+      {
+        id: 'wish-welcome-1',
+        authorName: 'LUMORA',
+        text: 'أتمنى أن تتحقق أجمل أمنياتك وتملأ أيامك بالنور والسلام.',
+        ornamentShape: 'star',
+        color: '#f5d78c',
+        status: 'approved',
+        branchIndex: 1,
+        createdAtMs: 1735689600000,
+      },
+      {
+        id: 'wish-welcome-2',
+        authorName: 'LUMORA',
+        text: 'سنة جديدة مفعمة بالصحة والضحكات الصادقة والذكريات الخالدة.',
+        ornamentShape: 'lantern',
+        color: '#6fd1b8',
+        status: 'approved',
+        branchIndex: 4,
+        createdAtMs: 1735689600001,
+      },
+    ],
     boxes: [
       {
         id: 'box-1',
@@ -330,6 +391,8 @@ interface SerializedTreePayload {
   enableGarland: boolean;
   enableSnow: boolean;
   boxStyles: Record<string, { boxColor: string; ribbonColor: string; senderName: string }>;
+  allowVisitorWishes?: boolean;
+  treeWishes?: TreeWishItem[];
 }
 
 /**
@@ -349,6 +412,21 @@ export function giftTreeToGreetingDraft(tree: GiftTreeDraft): GreetingEditorDraf
     };
   }
 
+  // Keep treeWishes trimmed safely within the 12,000-char Firestore letterBody limit
+  const safeWishes: TreeWishItem[] = (tree.treeWishes || [])
+    .filter((w) => !w.isLocal)
+    .slice(0, 24)
+    .map((w, idx) => ({
+      id: (w.id || `wish-${idx}`).slice(0, 40),
+      authorName: (w.authorName || '').trim().slice(0, 48),
+      text: (w.text || '').trim().slice(0, 220),
+      ornamentShape: w.ornamentShape || 'lantern',
+      color: w.color || '#f5d78c',
+      status: w.status || 'approved',
+      branchIndex: typeof w.branchIndex === 'number' ? w.branchIndex % 12 : idx % 12,
+      createdAtMs: typeof w.createdAtMs === 'number' ? w.createdAtMs : Date.now(),
+    }));
+
   const serializedConfig: SerializedTreePayload = {
     v: 1,
     styleId: tree.styleId,
@@ -358,11 +436,19 @@ export function giftTreeToGreetingDraft(tree: GiftTreeDraft): GreetingEditorDraf
     enableGarland: tree.enableGarland,
     enableSnow: tree.enableSnow,
     boxStyles,
+    allowVisitorWishes: tree.allowVisitorWishes ?? true,
+    treeWishes: safeWishes,
   };
+
+  let serializedJson = JSON.stringify(serializedConfig);
+  while (serializedJson.length > 11800 && safeWishes.length > 0) {
+    safeWishes.pop();
+    serializedJson = JSON.stringify({ ...serializedConfig, treeWishes: safeWishes });
+  }
 
   return {
     id: tree.id,
-    title: tree.title.trim().slice(0, 140) || 'شجرة الهدايا',
+    title: tree.title.trim().slice(0, 140) || 'شجرة لومورا',
     recipientName: tree.ownerName.trim().slice(0, 100),
     senderName: tree.ownerName.trim().slice(0, 100),
     subtitle: tree.welcomeMessage.trim().slice(0, 300),
@@ -375,7 +461,7 @@ export function giftTreeToGreetingDraft(tree: GiftTreeDraft): GreetingEditorDraf
     unlockLocalDateTime: tree.unlockLocalDateTime,
     timezone: tree.timezone,
     letterTitle: tree.ownerName.trim().slice(0, 160),
-    letterBody: JSON.stringify(serializedConfig).slice(0, 11800),
+    letterBody: serializedJson.slice(0, 11800),
     letterFont: 'ibm_arabic',
     letterSize: 'normal',
     letterAlign: 'center',
@@ -388,7 +474,7 @@ export function giftTreeToGreetingDraft(tree: GiftTreeDraft): GreetingEditorDraf
     scenes: ['intro'],
     music: {
       title: tree.musicTitle.trim().slice(0, 140) || 'Tree Melody',
-      artist: tree.musicArtist.trim().slice(0, 120) || 'MOMENTS',
+      artist: tree.musicArtist.trim().slice(0, 120) || 'LUMORA',
       url: tree.musicUrl || '',
       coverUrl: '',
       storagePath: tree.musicStoragePath || '',
@@ -474,13 +560,17 @@ export function parseGiftTreeFromRecord(
     enableConfetti: payload.effects?.confetti ?? true,
     musicEnabled: payload.effects?.musicEnabled ?? false,
     musicTitle: payload.music?.title || '',
-    musicArtist: payload.music?.artist || 'MOMENTS',
+    musicArtist: payload.music?.artist || 'LUMORA',
     musicUrl: payload.music?.url || '',
     musicStoragePath: payload.music?.storagePath || '',
     openMode: meta.openMode || 'immediate',
     unlockLocalDateTime: utcMsToLocalInput(meta.unlockAtMs, meta.timezone || DEFAULT_TIMEZONE),
     timezone: meta.timezone || DEFAULT_TIMEZONE,
     boxes,
+    allowVisitorWishes: config.allowVisitorWishes ?? true,
+    treeWishes: Array.isArray(config.treeWishes)
+      ? config.treeWishes.filter((w) => w && typeof w.text === 'string')
+      : [],
     status: meta.status,
     viewsCount: meta.viewsCount || 0,
     interactionsCount: meta.interactionsCount || 0,
@@ -489,4 +579,8 @@ export function parseGiftTreeFromRecord(
 
 export function getTreeLocalDraftKey(editId?: string | null): string {
   return `moments_tree_draft_${editId ? editId : 'new'}`;
+}
+
+export function getTreeLocalWishesKey(treeId: string): string {
+  return `lumora_tree_local_wishes_${treeId}`;
 }

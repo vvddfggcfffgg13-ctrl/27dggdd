@@ -4,24 +4,9 @@ import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import firebaseConfigFile from '../../firebase-applet-config.json';
 
-const env = import.meta.env;
+const app = initializeApp(firebaseConfigFile);
 
-const firebaseConfig = {
-  apiKey: env.VITE_FIREBASE_API_KEY || firebaseConfigFile.apiKey,
-  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || firebaseConfigFile.authDomain,
-  projectId: env.VITE_FIREBASE_PROJECT_ID || firebaseConfigFile.projectId,
-  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || firebaseConfigFile.storageBucket,
-  messagingSenderId:
-    env.VITE_FIREBASE_MESSAGING_SENDER_ID || firebaseConfigFile.messagingSenderId,
-  appId: env.VITE_FIREBASE_APP_ID || firebaseConfigFile.appId,
-};
-
-const firestoreDatabaseId =
-  env.VITE_FIREBASE_FIRESTORE_DATABASE_ID || firebaseConfigFile.firestoreDatabaseId;
-
-const app = initializeApp(firebaseConfig);
-
-export const db = getFirestore(app, firestoreDatabaseId);
+export const db = getFirestore(app, firebaseConfigFile.firestoreDatabaseId);
 export const auth = getAuth(app);
 auth.languageCode = 'ar';
 export const storage = getStorage(app);

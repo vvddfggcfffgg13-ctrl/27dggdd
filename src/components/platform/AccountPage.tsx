@@ -3,7 +3,6 @@ import { updateProfile } from 'firebase/auth';
 import { doc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import {
   AlertCircle,
-  ArrowRight,
   CheckCircle2,
   LayoutDashboard,
   LogOut,
@@ -22,6 +21,7 @@ import type { GreetingMeta } from '../../types/platform';
 import { ParticleEngine } from '../ParticleEngine';
 import { GlassButton } from '../ui/GlassButton';
 import { GlassCard } from '../ui/GlassCard';
+import { LumoraNav } from '../lumora/LumoraNav';
 import { SiteFooter } from './SiteFooter';
 
 interface AccountPageProps {
@@ -138,20 +138,19 @@ export function AccountPage({
     <div className="moments-page relative min-h-[100dvh] w-full overflow-x-hidden bg-[#03050a] text-[#f7f5f0]">
       <ParticleEngine parallax={{ x: 0, y: 0 }} auroraMood="calm" />
 
-      <header className="moments-header sticky top-0 z-30 border-b border-white/[0.08] bg-[#03050a]/70 backdrop-blur-2xl">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-4 px-5 py-3.5 sm:px-8">
-          <button
-            type="button"
-            onClick={onBackHome}
-            className="inline-flex cursor-pointer items-center gap-1.5 text-sm opacity-80 hover:opacity-100"
-          >
-            <ArrowRight className="h-4 w-4" />
-            <span>{t('الرئيسية', 'Home')}</span>
-          </button>
-          <h1 className="text-base font-semibold">{t('حسابي', 'Account')}</h1>
-          <div className="w-16" />
-        </div>
-      </header>
+      <LumoraNav
+        active="profile"
+        onHome={onBackHome}
+        onExplore={onBackHome}
+        onCreate={onCreateNew}
+        onMyExperiences={onOpenDashboard}
+        onProfile={() => {}}
+        onLogin={onOpenLogin}
+      />
+
+      <div className="relative z-10 mx-auto max-w-3xl px-5 pt-6 sm:px-8">
+        <h1 className="text-2xl font-bold tracking-tight">{t('حسابي', 'Profile')}</h1>
+      </div>
 
       <main className="relative z-10 mx-auto max-w-3xl px-5 py-10 sm:px-8 sm:py-12">
         {!user ? (
@@ -294,15 +293,15 @@ export function AccountPage({
               </form>
             </GlassCard>
 
-            {/* My Moments Summary */}
+            {/* My Experiences Summary */}
             <GlassCard className="p-6 sm:p-8">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h3 className="text-lg font-semibold">{t('لحظاتي · My Moments', 'My Moments')}</h3>
+                  <h3 className="text-lg font-semibold">{t('تجاربي وهداياي', 'My Experiences')}</h3>
                   <p className="mt-1 text-xs font-light opacity-65">
                     {loadingList
                       ? t('جارٍ تحميل إحصائياتك...', 'Loading...')
-                      : t(`لديك ${greetings.length} هدية محفوظة مرتبطة بحسابك فقط.`, `You have ${greetings.length} saved gifts linked to your account.`)}
+                      : t(`لديك ${greetings.length} تجربة محفوظة مرتبطة بحسابك فقط.`, `You have ${greetings.length} saved experiences linked to your account.`)}
                   </p>
                 </div>
 
@@ -323,11 +322,11 @@ export function AccountPage({
                     className="ios-glass-subtle inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-medium hover:border-[#e5c57a]/45"
                   >
                     <LayoutDashboard className="h-3.5 w-3.5 text-[#e5c57a]" />
-                    <span>{t('إدارة لحظاتي', 'Manage Moments')}</span>
+                    <span>{t('إدارة تجاربي', 'Manage Experiences')}</span>
                   </button>
                   <GlassButton variant="primary" size="sm" onClick={onCreateNew}>
                     <Plus className="h-3.5 w-3.5" />
-                    <span>{t('هدية جديدة', 'New Gift')}</span>
+                    <span>{t('تجربة جديدة', 'New Experience')}</span>
                   </GlassButton>
                 </div>
               </div>

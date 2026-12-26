@@ -3,7 +3,6 @@ import { motion } from 'framer-motion';
 import {
   Archive,
   ArchiveRestore,
-  ArrowRight,
   Clock,
   Copy,
   CopyPlus,
@@ -17,7 +16,6 @@ import {
   Sparkles,
   Trash2,
   Trees,
-  User as UserIcon,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { usePreferences } from '../../contexts/PreferencesContext';
@@ -36,6 +34,7 @@ import { ParticleEngine } from '../ParticleEngine';
 import { GlassButton } from '../ui/GlassButton';
 import { GlassCard } from '../ui/GlassCard';
 import { UnifiedEmoji } from '../ui/UnifiedEmoji';
+import { LumoraNav } from '../lumora/LumoraNav';
 import { ShareModal } from './ShareModal';
 import { SiteFooter } from './SiteFooter';
 
@@ -118,6 +117,7 @@ export function DashboardPage({
     const active = greetings.filter((g) => !g.archived);
     return {
       total: active.length,
+      trees: active.filter((g) => isGiftTreeMeta(g)).length,
       published: active.filter((g) => g.status === 'published').length,
       scheduled: active.filter((g) => g.status === 'scheduled').length,
       views: greetings.reduce((sum, g) => sum + (g.viewsCount || 0), 0),
@@ -203,47 +203,36 @@ export function DashboardPage({
     <div className="moments-page relative min-h-[100dvh] w-full overflow-x-hidden bg-[#03050a] text-[#f7f5f0]">
       <ParticleEngine parallax={{ x: 0, y: 0 }} auroraMood="calm" />
 
-      <header className="moments-header sticky top-0 z-30 border-b border-white/[0.08] bg-[#03050a]/65 backdrop-blur-2xl">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3.5 sm:px-8">
+      <LumoraNav
+        active="experiences"
+        onHome={onBackHome}
+        onExplore={onBackHome}
+        onCreate={onCreateNew}
+        onMyExperiences={() => {}}
+        onProfile={onOpenAccount}
+        onLogin={onOpenLogin}
+      />
+
+      <div className="relative z-10 mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 pt-6 sm:px-8">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">
+            {t('تجاربي وهداياي', 'My Experiences')}
+          </h1>
+          <p className="mt-1 text-xs opacity-65">
+            {t('أدر جميع هداياك الرقمية وأشجار لومورا والروابط المجدولة من مكان واحد.', 'Manage all your digital gifts, LUMORA trees, and scheduled links in one place.')}
+          </p>
+        </div>
+        {user && (
           <button
             type="button"
-            onClick={onBackHome}
-            className="inline-flex cursor-pointer items-center gap-1.5 text-sm opacity-80 hover:opacity-100 whitespace-nowrap shrink-0"
+            onClick={() => void signOut()}
+            className="ios-glass-subtle inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-xs opacity-78 hover:opacity-100"
           >
-            <ArrowRight className="h-4 w-4" />
-            <span>{t('الرئيسية', 'Home')}</span>
+            <LogOut className="h-3.5 w-3.5" />
+            <span>{t('تسجيل الخروج', 'Logout')}</span>
           </button>
-
-          <h1 className="text-base font-semibold sm:text-lg">
-            {t('لحظاتي · My Moments', 'My Moments')}
-          </h1>
-
-          <div className="flex items-center gap-2 shrink-0">
-            {user && (
-              <>
-                <button
-                  type="button"
-                  onClick={onOpenAccount}
-                  aria-label={t('حسابي', 'Account')}
-                  className="ios-glass-subtle flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs hover:border-[#e5c57a]/45"
-                >
-                  <UserIcon className="h-3.5 w-3.5 text-[#e5c57a]" />
-                  <span className="hidden sm:inline">{t('حسابي', 'Account')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void signOut()}
-                  aria-label={t('تسجيل الخروج', 'Sign out')}
-                  className="ios-glass-subtle flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs opacity-75 hover:opacity-100"
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">{t('خروج', 'Logout')}</span>
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-      </header>
+        )}
+      </div>
 
       <main className="relative z-10 mx-auto max-w-6xl px-5 py-8 sm:px-8 sm:py-10">
         {!user ? (
@@ -268,9 +257,10 @@ export function DashboardPage({
         ) : (
           <>
             {/* Stats Dashboard Strip */}
-            <div className="mb-7 grid grid-cols-2 gap-3 sm:grid-cols-5">
+            <div className="mb-7 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
               {[
-                { label: t('إجمالي الهدايا', 'Total Gifts'), value: stats.total },
+                { label: t('إجمالي التجارب', 'Total'), value: stats.total },
+                { label: t('أشجار لومورا', 'Trees'), value: stats.trees },
                 { label: t('منشورة', 'Published'), value: stats.published },
                 { label: t('مجدولة', 'Scheduled'), value: stats.scheduled },
                 { label: t('المشاهدات', 'Views'), value: stats.views },
@@ -324,7 +314,7 @@ export function DashboardPage({
 
             {loading ? (
               <div className="py-20 text-center text-sm opacity-65">
-                {t('جارٍ تحميل لحظاتك...', 'Loading your moments...')}
+                {t('جارٍ تحميل تجاربك...', 'Loading your experiences...')}
               </div>
             ) : filtered.length === 0 ? (
               <GlassCard className="mx-auto max-w-lg p-10 text-center">
@@ -531,7 +521,7 @@ export function DashboardPage({
         recipientName={shareItem?.recipientName}
         occasionLabel={
           shareItem && isGiftTreeMeta(shareItem)
-            ? t('شجرة هدايا تفاعلية', 'Interactive Gift Tree')
+            ? t('شجرة لومورا التفاعلية', 'LUMORA Interactive Tree')
             : shareItem?.customOccasion ||
               (shareOccasion ? (isArabic ? shareOccasion.labelAr : shareOccasion.labelEn) : undefined)
         }

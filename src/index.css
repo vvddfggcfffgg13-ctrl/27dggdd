@@ -640,7 +640,34 @@ html.theme-light .text-gold-gradient {
   .animate-twinkle,
   .animate-snow,
   .animate-tree-glow,
-  .animate-gift-float {
+  .animate-gift-float,
+  .animate-tree-sway {
     animation: none !important;
   }
 }
+
+/* ===== LUMORA Tree & Bottom Nav Refinements ===== */
+@keyframes treeSway {
+  0%, 100% {
+    transform: rotate(-0.6deg);
+  }
+  50% {
+    transform: rotate(0.6deg);
+  }
+}
+
+.animate-tree-sway {
+  transform-origin: bottom center;
+  animation: treeSway 7.5s ease-in-out infinite;
+}
+
+html.theme-light .lumora-bottom-nav .ios-glass-modal {
+  background: rgba(252, 250, 246, 0.9);
+  border-color: rgba(22, 25, 34, 0.12);
+  color: #161922;
+}
+
+html.theme-light .lumora-bottom-nav .text-\[\#e5c57a\] {
+  color: #9a7426;
+}
+

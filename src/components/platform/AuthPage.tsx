@@ -246,15 +246,16 @@ export function AuthPage({
         className="relative z-10 w-full max-w-[460px]"
       >
         <div className="mb-6 flex flex-col items-center text-center">
-          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-[#e5c57a]/40 bg-[radial-gradient(circle_at_30%_25%,rgba(255,244,216,0.28),rgba(232,201,125,0.1)_60%,rgba(10,18,40,0.65))] shadow-[0_10px_30px_rgba(0,0,0,0.45),0_0_24px_rgba(232,201,125,0.2)]">
+          <div className="mb-3 flex h-13 w-13 items-center justify-center rounded-2xl border border-[#e5c57a]/40 bg-[radial-gradient(circle_at_30%_25%,rgba(255,244,216,0.24),rgba(232,201,125,0.1)_60%,rgba(10,18,40,0.65))] shadow-[0_10px_30px_rgba(0,0,0,0.45),0_0_24px_rgba(232,201,125,0.2)]">
             <Sparkles className="h-5 w-5 text-[#e5c57a]" />
           </div>
           <span
             dir="ltr"
-            className="font-display-en text-sm font-semibold tracking-[0.2em] text-[#e5c57a]/90"
+            className="font-display-en text-sm font-semibold tracking-[0.26em] text-[#e5c57a]/90"
           >
-            MOMENTS 2027
+            LUMORA
           </span>
+          <span className="mt-0.5 text-[11px] opacity-60">Every Moment Deserves Magic.</span>
         </div>
 
         <GlassCard className="p-6 sm:p-8">
@@ -288,7 +289,7 @@ export function AuthPage({
                   {mode === 'login'
                     ? 'سجّل دخولك لحفظ معايداتك وإدارة روابطك الخاصة.'
                     : mode === 'signup'
-                      ? 'أنشئ حسابك الجديد لبدء صناعة معايدات 2027.'
+                      ? 'أنشئ حسابك الجديد لبدء صناعة تجارب وهدايا LUMORA.'
                       : 'أدخل بريدك الإلكتروني وسنرسل لك رابط استعادة كلمة المرور.'}
                 </p>
               </div>
@@ -612,7 +613,7 @@ export function AuthPage({
         </GlassCard>
 
         <div className="mt-6 flex flex-col items-center gap-1 text-center text-[11px] opacity-65">
-          <p dir="ltr">© 2026 MOMENTS. All Rights Reserved.</p>
+          <p dir="ltr">© 2026 LUMORA. All Rights Reserved.</p>
           <p>
             Designed &amp; Developed by <span className="font-semibold text-[#e5c57a]">Mustafa Nazim</span> — مصطفى ناظم
           </p>
