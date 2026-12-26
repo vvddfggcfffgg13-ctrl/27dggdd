@@ -442,3 +442,110 @@
   background: rgba(255, 255, 255, 0.92) !important;
 }
 
+/* ===== Platform-Wide Light Mode (Pearl White Liquid Glass) ===== */
+html.theme-light,
+html.theme-light body,
+html.theme-light #root {
+  background-color: #f6f4ef;
+  color: #161922;
+}
+
+html.theme-light .moments-page {
+  background-color: #f6f4ef !important;
+  color: #161922 !important;
+}
+
+html.theme-light .moments-header {
+  background-color: rgba(248, 246, 241, 0.82) !important;
+  border-color: rgba(22, 25, 34, 0.08) !important;
+}
+
+html.theme-light .ios-glass {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.86) 0%,
+    rgba(244, 241, 234, 0.72) 100%
+  );
+  border-color: rgba(22, 25, 34, 0.1);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.95),
+    0 22px 54px -20px rgba(22, 25, 34, 0.14);
+}
+
+html.theme-light .ios-glass-subtle {
+  background: rgba(255, 255, 255, 0.78);
+  border-color: rgba(22, 25, 34, 0.1);
+  box-shadow: 0 10px 26px -14px rgba(22, 25, 34, 0.12);
+}
+
+html.theme-light .ios-glass-modal {
+  background: rgba(252, 250, 246, 0.94);
+  border-color: rgba(22, 25, 34, 0.12);
+  box-shadow: 0 28px 68px -20px rgba(22, 25, 34, 0.22);
+}
+
+html.theme-light .text-silver-warm {
+  background: linear-gradient(135deg, #161922 0%, #37435c 52%, #9a7426 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+html.theme-light .text-glow-soft {
+  text-shadow: none;
+}
+
+html.theme-light .moments-page .text-\[\#f7f5f0\],
+html.theme-light .moments-page .text-\[\#fff4d8\],
+html.theme-light .moments-page .text-\[\#fff3d2\] {
+  color: #161922;
+}
+
+html.theme-light .moments-page .text-\[\#d5dce8\],
+html.theme-light .moments-page .text-\[\#d5dce8\]\/85,
+html.theme-light .moments-page .text-\[\#d5dce8\]\/80,
+html.theme-light .moments-page .text-\[\#d5dce8\]\/78,
+html.theme-light .moments-page .text-\[\#d5dce8\]\/75,
+html.theme-light .moments-page .text-\[\#d5dce8\]\/72,
+html.theme-light .moments-page .text-\[\#d5dce8\]\/70,
+html.theme-light .moments-page .text-\[\#d5dce8\]\/68,
+html.theme-light .moments-page .text-\[\#d5dce8\]\/65,
+html.theme-light .moments-page .text-\[\#d5dce8\]\/60,
+html.theme-light .moments-page .text-\[\#d5dce8\]\/55 {
+  color: #4b5567;
+}
+
+html.theme-light .moments-page .text-\[\#e5c57a\] {
+  color: #9a7426;
+}
+
+html.theme-light .editor-input {
+  background: rgba(255, 255, 255, 0.88);
+  border-color: rgba(22, 25, 34, 0.14);
+  color: #161922;
+}
+
+html.theme-light .editor-input::placeholder {
+  color: rgba(75, 85, 103, 0.55);
+}
+
+html.theme-light .editor-input option {
+  background-color: #ffffff;
+  color: #161922;
+}
+
+/* 3D Gift Box Keyframes */
+@keyframes boxFloat {
+  0%, 100% {
+    transform: translateY(0px) rotateY(-12deg) rotateX(6deg);
+  }
+  50% {
+    transform: translateY(-10px) rotateY(12deg) rotateX(3deg);
+  }
+}
+
+.animate-gift-float {
+  animation: boxFloat 5.2s ease-in-out infinite;
+}
+
+

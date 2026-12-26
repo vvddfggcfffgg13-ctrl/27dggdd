@@ -1,22 +1,30 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
+  Archive,
+  ArchiveRestore,
   ArrowRight,
   Clock,
   Copy,
+  CopyPlus,
   Edit3,
   Eye,
   LogIn,
   LogOut,
   Plus,
   Share2,
+  Sparkles,
   Trash2,
   User as UserIcon,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
+import { usePreferences } from '../../contexts/PreferencesContext';
+import { getOccasionById } from '../../data/occasions';
 import {
   deleteGreeting,
+  duplicateGreeting,
   listMyGreetings,
+  setGreetingArchived,
   setGreetingStatus,
 } from '../../lib/greetingsService';
 import { formatUnlockArabic } from '../../lib/serverTime';
@@ -36,19 +44,7 @@ interface DashboardPageProps {
   onOpenPublicLink: (id: string) => void;
 }
 
-const STATUS_AR: Record<GreetingStatus, string> = {
-  draft: 'مسودة',
-  scheduled: 'مجدولة',
-  published: 'منشورة',
-  expired: 'منتهية',
-};
-
-const FILTER_TABS: { key: 'all' | GreetingStatus; label: string }[] = [
-  { key: 'all', label: 'الكل' },
-  { key: 'published', label: 'منشورة' },
-  { key: 'scheduled', label: 'مجدولة' },
-  { key: 'draft', label: 'مسودات' },
-];
+type FilterKey = 'all' | GreetingStatus | 'archived';
 
 export function DashboardPage({
   onBackHome,
@@ -60,13 +56,31 @@ export function DashboardPage({
   onOpenPublicLink,
 }: DashboardPageProps) {
   const { user, authReady, authError, signOut } = useAuth();
+  const { t, isArabic } = usePreferences();
   const [greetings, setGreetings] = useState<GreetingMeta[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<'all' | GreetingStatus>('all');
+  const [filter, setFilter] = useState<FilterKey>('all');
   const [shareItem, setShareItem] = useState<GreetingMeta | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const STATUS_LABEL: Record<GreetingStatus, string> = {
+    draft: t('مسودة', 'Draft'),
+    scheduled: t('مجدولة', 'Scheduled'),
+    published: t('منشورة', 'Published'),
+    expired: t('منتهية', 'Expired'),
+  };
+
+  const FILTER_TABS: { key: FilterKey; label: string }[] = [
+    { key: 'all', label: t('الكل', 'All') },
+    { key: 'published', label: t('منشورة', 'Published') },
+    { key: 'scheduled', label: t('مجدولة', 'Scheduled') },
+    { key: 'draft', label: t('مسودات', 'Drafts') },
+    { key: 'expired', label: t('منتهية', 'Expired') },
+    { key: 'archived', label: t('الأرشيف', 'Archived') },
+  ];
 
   const loadList = useCallback(async () => {
     if (!user) return;
@@ -76,17 +90,28 @@ export function DashboardPage({
       const items = await listMyGreetings();
       setGreetings(items);
     } catch {
-      setError('تعذر تحميل معايداتك حالياً. يرجى المحاولة مرة أخرى.');
+      setError(t('تعذر تحميل هداياك حالياً. يرجى المحاولة مرة أخرى.', 'Could not load your gifts right now.'));
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [user, t]);
 
   useEffect(() => {
     if (authReady && user) {
       void loadList();
     }
   }, [authReady, user, loadList]);
+
+  const stats = useMemo(() => {
+    const active = greetings.filter((g) => !g.archived);
+    return {
+      total: active.length,
+      published: active.filter((g) => g.status === 'published').length,
+      scheduled: active.filter((g) => g.status === 'scheduled').length,
+      views: greetings.reduce((sum, g) => sum + (g.viewsCount || 0), 0),
+      interactions: greetings.reduce((sum, g) => sum + (g.interactionsCount || 0), 0),
+    };
+  }, [greetings]);
 
   const handleTogglePublish = async (item: GreetingMeta) => {
     const nextStatus: GreetingStatus =
@@ -95,11 +120,40 @@ export function DashboardPage({
           ? 'scheduled'
           : 'published'
         : 'draft';
+    setBusyId(item.id);
     try {
       await setGreetingStatus(item.id, nextStatus);
       await loadList();
     } catch {
-      setError('تعذر تحديث حالة المعايدة.');
+      setError(t('تعذر تحديث حالة الهدية.', 'Could not update gift status.'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDuplicate = async (item: GreetingMeta) => {
+    setBusyId(item.id);
+    setError(null);
+    try {
+      await duplicateGreeting(item.id);
+      await loadList();
+    } catch {
+      setError(t('تعذر نسخ هذه الهدية.', 'Could not duplicate this gift.'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleToggleArchive = async (item: GreetingMeta) => {
+    setBusyId(item.id);
+    setError(null);
+    try {
+      await setGreetingArchived(item.id, !item.archived);
+      await loadList();
+    } catch {
+      setError(t('تعذر تحديث الأرشيف.', 'Could not update archive status.'));
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -109,7 +163,7 @@ export function DashboardPage({
       setConfirmDeleteId(null);
       setGreetings((prev) => prev.filter((g) => g.id !== id));
     } catch {
-      setError('تعذر حذف المعايدة.');
+      setError(t('تعذر حذف الهدية.', 'Could not delete gift.'));
     }
   };
 
@@ -123,25 +177,33 @@ export function DashboardPage({
     }
   };
 
-  const filtered =
-    filter === 'all' ? greetings : greetings.filter((g) => g.status === filter);
+  const filtered = greetings.filter((g) => {
+    if (filter === 'archived') return Boolean(g.archived);
+    if (g.archived) return false;
+    if (filter === 'all') return true;
+    return g.status === filter;
+  });
+
+  const shareOccasion = shareItem ? getOccasionById(shareItem.occasionId) : undefined;
 
   return (
-    <div className="relative min-h-[100dvh] w-full overflow-x-hidden bg-[#03050a] text-[#f7f5f0]">
+    <div className="moments-page relative min-h-[100dvh] w-full overflow-x-hidden bg-[#03050a] text-[#f7f5f0]">
       <ParticleEngine parallax={{ x: 0, y: 0 }} auroraMood="calm" />
 
-      <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#03050a]/65 backdrop-blur-2xl">
+      <header className="moments-header sticky top-0 z-30 border-b border-white/[0.08] bg-[#03050a]/65 backdrop-blur-2xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3.5 sm:px-8">
           <button
             type="button"
             onClick={onBackHome}
-            className="inline-flex cursor-pointer items-center gap-1.5 text-sm text-[#d5dce8]/80 hover:text-white whitespace-nowrap shrink-0"
+            className="inline-flex cursor-pointer items-center gap-1.5 text-sm opacity-80 hover:opacity-100 whitespace-nowrap shrink-0"
           >
             <ArrowRight className="h-4 w-4" />
-            <span>الرئيسية</span>
+            <span>{t('الرئيسية', 'Home')}</span>
           </button>
 
-          <h1 className="text-base font-semibold text-[#f7f5f0] sm:text-lg">معايداتي</h1>
+          <h1 className="text-base font-semibold sm:text-lg">
+            {t('لحظاتي · My Moments', 'My Moments')}
+          </h1>
 
           <div className="flex items-center gap-2 shrink-0">
             {user && (
@@ -149,20 +211,20 @@ export function DashboardPage({
                 <button
                   type="button"
                   onClick={onOpenAccount}
-                  aria-label="حسابي"
-                  className="ios-glass-subtle flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs text-[#f7f5f0] hover:border-[#e5c57a]/45"
+                  aria-label={t('حسابي', 'Account')}
+                  className="ios-glass-subtle flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs hover:border-[#e5c57a]/45"
                 >
                   <UserIcon className="h-3.5 w-3.5 text-[#e5c57a]" />
-                  <span className="hidden sm:inline">حسابي</span>
+                  <span className="hidden sm:inline">{t('حسابي', 'Account')}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => void signOut()}
-                  aria-label="تسجيل الخروج"
-                  className="ios-glass-subtle flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs text-[#d5dce8]/75 hover:text-white"
+                  aria-label={t('تسجيل الخروج', 'Sign out')}
+                  className="ios-glass-subtle flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs opacity-75 hover:opacity-100"
                 >
                   <LogOut className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">خروج</span>
+                  <span className="hidden sm:inline">{t('خروج', 'Logout')}</span>
                 </button>
               </>
             )}
@@ -170,39 +232,56 @@ export function DashboardPage({
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto max-w-6xl px-5 py-10 sm:px-8 sm:py-12">
+      <main className="relative z-10 mx-auto max-w-6xl px-5 py-8 sm:px-8 sm:py-10">
         {!user ? (
           <GlassCard className="mx-auto max-w-md p-8 text-center">
-            <h2 className="text-xl font-semibold text-[#f7f5f0]">سجّل دخولك لإدارة معايداتك</h2>
-            <p className="mt-3 text-sm font-light leading-relaxed text-[#d5dce8]/75">
-              يتم حفظ معايداتك وروابطها وإعدادات موعد الفتح بشكل آمن ومرتبط بحسابك فقط.
+            <h2 className="text-xl font-semibold">{t('سجّل دخولك لإدارة هداياك', 'Sign in to manage your gifts')}</h2>
+            <p className="mt-3 text-sm font-light leading-relaxed opacity-75">
+              {t(
+                'يتم حفظ هداياك وروابطها وإعدادات موعد الفتح بشكل آمن ومرتبط بحسابك فقط.',
+                'Your gifts, links, and schedules are securely linked to your account.'
+              )}
             </p>
             {authError && (
-              <p className="mt-4 rounded-xl bg-red-500/15 p-3 text-xs text-red-200">
-                {authError}
-              </p>
+              <p className="mt-4 rounded-xl bg-red-500/15 p-3 text-xs text-red-200">{authError}</p>
             )}
             <div className="mt-6">
               <GlassButton variant="primary" size="lg" onClick={onOpenLogin}>
                 <LogIn className="h-4 w-4" />
-                <span>تسجيل الدخول / إنشاء حساب</span>
+                <span>{t('تسجيل الدخول / إنشاء حساب', 'Sign In / Sign Up')}</span>
               </GlassButton>
             </div>
           </GlassCard>
         ) : (
           <>
+            {/* Stats Dashboard Strip */}
+            <div className="mb-7 grid grid-cols-2 gap-3 sm:grid-cols-5">
+              {[
+                { label: t('إجمالي الهدايا', 'Total Gifts'), value: stats.total },
+                { label: t('منشورة', 'Published'), value: stats.published },
+                { label: t('مجدولة', 'Scheduled'), value: stats.scheduled },
+                { label: t('المشاهدات', 'Views'), value: stats.views },
+                { label: t('التفاعلات', 'Interactions'), value: stats.interactions },
+              ].map((stat) => (
+                <GlassCard key={stat.label} className="p-4 text-center">
+                  <p className="text-2xl font-bold tabular-nums text-[#e5c57a]">{stat.value}</p>
+                  <p className="mt-1 text-[11px] opacity-65">{stat.label}</p>
+                </GlassCard>
+              ))}
+            </div>
+
             {/* Header Controls */}
-            <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-1 rounded-full border border-white/12 bg-white/[0.05] p-1">
+            <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-1 overflow-x-auto rounded-full border border-white/12 bg-white/[0.05] p-1">
                 {FILTER_TABS.map((tab) => (
                   <button
                     key={tab.key}
                     type="button"
                     onClick={() => setFilter(tab.key)}
-                    className={`cursor-pointer rounded-full px-4 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
                       filter === tab.key
                         ? 'bg-[#e5c57a] text-[#05080f]'
-                        : 'text-[#d5dce8]/75 hover:text-white'
+                        : 'opacity-75 hover:opacity-100'
                     }`}
                   >
                     {tab.label}
@@ -212,7 +291,7 @@ export function DashboardPage({
 
               <GlassButton variant="primary" size="md" onClick={onCreateNew}>
                 <Plus className="h-4 w-4" />
-                <span>إنشاء معايدة جديدة</span>
+                <span>{t('إنشاء هدية جديدة', 'New Gift')}</span>
               </GlassButton>
             </div>
 
@@ -223,120 +302,155 @@ export function DashboardPage({
             )}
 
             {loading ? (
-              <div className="py-20 text-center text-sm text-[#d5dce8]/65">
-                جارٍ تحميل معايداتك...
+              <div className="py-20 text-center text-sm opacity-65">
+                {t('جارٍ تحميل لحظاتك...', 'Loading your moments...')}
               </div>
             ) : filtered.length === 0 ? (
               <GlassCard className="mx-auto max-w-lg p-10 text-center">
-                <p className="text-lg font-medium text-[#f7f5f0]">لا توجد معايدات هنا بعد</p>
-                <p className="mt-2 text-sm font-light text-[#d5dce8]/68">
-                  ابدأ بصناعة أول معايدة فاخرة وحدد موعد فتحها وشارك رابطها الخاص.
+                <p className="text-lg font-medium">
+                  {filter === 'archived'
+                    ? t('الأرشيف فارغ حالياً', 'Archive is empty')
+                    : t('لا توجد هدايا هنا بعد', 'No gifts here yet')}
                 </p>
-                <div className="mt-6">
-                  <GlassButton variant="primary" size="md" onClick={onCreateNew}>
-                    <Plus className="h-4 w-4" />
-                    <span>إنشاء معايدة</span>
-                  </GlassButton>
-                </div>
+                <p className="mt-2 text-sm font-light opacity-68">
+                  {t(
+                    'ابدأ بصناعة أول هدية تفاعلية وحدد موعد فتحها وشارك رابطها الخاص.',
+                    'Create your first interactive gift, set its schedule, and share its link.'
+                  )}
+                </p>
+                {filter !== 'archived' && (
+                  <div className="mt-6">
+                    <GlassButton variant="primary" size="md" onClick={onCreateNew}>
+                      <Plus className="h-4 w-4" />
+                      <span>{t('إنشاء هدية', 'Create Gift')}</span>
+                    </GlassButton>
+                  </div>
+                )}
               </GlassCard>
             ) : (
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
                 {filtered.map((item, idx) => {
-                  const tpl = TEMPLATE_PRESETS[item.templateId];
+                  const tpl = TEMPLATE_PRESETS[item.templateId] || TEMPLATE_PRESETS.apple_liquid_glass;
+                  const occ = getOccasionById(item.occasionId);
+                  const isBusy = busyId === item.id;
                   return (
                     <motion.div
                       key={item.id}
                       initial={{ opacity: 0, y: 16 }}
                       animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: idx * 0.05 }}
+                      transition={{ delay: idx * 0.04 }}
                     >
                       <GlassCard className="flex h-full flex-col overflow-hidden p-4">
-                        {/* Template Mini Banner */}
                         <div
                           className="mb-4 flex h-24 items-end justify-between rounded-[18px] border border-white/12 p-3.5"
                           style={{ background: tpl.previewGradient }}
                         >
                           <div>
                             <p className="text-xs font-medium" style={{ color: tpl.accent }}>
-                              {STATUS_AR[item.status]}
+                              {STATUS_LABEL[item.status]} · {occ?.emoji || '🎁'}
                             </p>
-                            <p
-                              className="text-[11px] opacity-75"
-                              style={{ color: tpl.textPrimary }}
-                            >
-                              {tpl.name}
+                            <p className="text-[11px] opacity-80" style={{ color: tpl.textPrimary }}>
+                              {isArabic ? tpl.name : tpl.nameEn}
                             </p>
                           </div>
-                          <span className="inline-flex items-center gap-1 text-xs tabular-nums text-white/80">
-                            <Eye className="h-3.5 w-3.5" />
-                            {item.viewsCount}
-                          </span>
+                          <div className="flex items-center gap-2.5 text-xs tabular-nums text-white/85">
+                            <span className="inline-flex items-center gap-1" title={t('المشاهدات', 'Views')}>
+                              <Eye className="h-3.5 w-3.5" />
+                              {item.viewsCount}
+                            </span>
+                            <span className="inline-flex items-center gap-1" title={t('التفاعلات', 'Interactions')}>
+                              <Sparkles className="h-3 w-3 text-[#e5c57a]" />
+                              {item.interactionsCount || 0}
+                            </span>
+                          </div>
                         </div>
 
-                        <h3 className="truncate text-base font-semibold text-[#f7f5f0]">
-                          {item.title}
-                        </h3>
+                        <h3 className="truncate text-base font-semibold">{item.title}</h3>
                         {item.recipientName && (
                           <p className="mt-0.5 text-xs text-[#e5c57a]/88">
-                            إلى: {item.recipientName}
+                            {t('إلى:', 'To:')} {item.recipientName}
                           </p>
                         )}
-                        <p className="mt-2 inline-flex items-center gap-1.5 text-[11px] text-[#d5dce8]/60">
+                        <p className="mt-2 inline-flex items-center gap-1.5 text-[11px] opacity-60">
                           <Clock className="h-3 w-3 text-[#e5c57a]/70" />
                           <span>
                             {item.openMode === 'immediate'
-                              ? 'متاحة للفتح فوراً'
+                              ? t('متاحة للفتح فوراً', 'Opens immediately')
                               : formatUnlockArabic(item.unlockAtMs, item.timezone)}
                           </span>
                         </p>
 
-                        {/* Actions */}
-                        <div className="mt-5 flex flex-wrap items-center gap-1.5 border-t border-white/10 pt-3.5">
+                        {/* Primary Actions */}
+                        <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-white/10 pt-3.5">
                           <button
                             type="button"
                             onClick={() => onPreviewGreeting(item.id)}
-                            className="ios-glass-subtle inline-flex h-8 cursor-pointer items-center gap-1 rounded-full px-3 text-[11px] text-[#f7f5f0] hover:border-[#e5c57a]/45"
+                            className="ios-glass-subtle inline-flex h-8 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[11px] hover:border-[#e5c57a]/45"
                           >
                             <Eye className="h-3 w-3" />
-                            <span>معاينة</span>
+                            <span>{t('معاينة', 'Preview')}</span>
                           </button>
 
                           <button
                             type="button"
                             onClick={() => onEditGreeting(item.id)}
-                            className="ios-glass-subtle inline-flex h-8 cursor-pointer items-center gap-1 rounded-full px-3 text-[11px] text-[#f7f5f0] hover:border-[#e5c57a]/45"
+                            className="ios-glass-subtle inline-flex h-8 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[11px] hover:border-[#e5c57a]/45"
                           >
                             <Edit3 className="h-3 w-3" />
-                            <span>تعديل</span>
+                            <span>{t('تعديل', 'Edit')}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleDuplicate(item)}
+                            className="ios-glass-subtle inline-flex h-8 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[11px] hover:border-[#e5c57a]/45 disabled:opacity-50"
+                          >
+                            <CopyPlus className="h-3 w-3" />
+                            <span>{t('تكرار', 'Clone')}</span>
                           </button>
 
                           <button
                             type="button"
                             onClick={() => void handleCopy(item.id)}
-                            className="ios-glass-subtle inline-flex h-8 cursor-pointer items-center gap-1 rounded-full px-3 text-[11px] text-[#f7f5f0] hover:border-[#e5c57a]/45"
+                            className="ios-glass-subtle inline-flex h-8 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[11px] hover:border-[#e5c57a]/45"
                           >
                             <Copy className="h-3 w-3" />
-                            <span>{copiedId === item.id ? 'نُسخ' : 'نسخ'}</span>
+                            <span>{copiedId === item.id ? t('نُسخ', 'Copied') : t('رابط', 'Link')}</span>
                           </button>
 
                           <button
                             type="button"
                             onClick={() => setShareItem(item)}
-                            className="ios-glass-subtle inline-flex h-8 cursor-pointer items-center gap-1 rounded-full px-3 text-[11px] text-[#e5c57a] hover:border-[#e5c57a]/55"
+                            className="ios-glass-subtle inline-flex h-8 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[11px] text-[#e5c57a] hover:border-[#e5c57a]/55"
                           >
                             <Share2 className="h-3 w-3" />
-                            <span>مشاركة</span>
+                            <span>{t('مشاركة', 'Share')}</span>
                           </button>
                         </div>
 
-                        <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px]">
-                          <button
-                            type="button"
-                            onClick={() => void handleTogglePublish(item)}
-                            className="cursor-pointer text-[#d5dce8]/65 underline underline-offset-4 hover:text-white"
-                          >
-                            {item.status === 'draft' ? 'نشر المعايدة' : 'إلغاء النشر (مسودة)'}
-                          </button>
+                        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                          <div className="flex items-center gap-3">
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleTogglePublish(item)}
+                              className="cursor-pointer opacity-70 underline underline-offset-4 hover:opacity-100"
+                            >
+                              {item.status === 'draft'
+                                ? t('نشر', 'Publish')
+                                : t('تحويل لمسودة', 'Unpublish')}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleToggleArchive(item)}
+                              className="inline-flex cursor-pointer items-center gap-1 opacity-70 hover:opacity-100"
+                            >
+                              {item.archived ? <ArchiveRestore className="h-3 w-3" /> : <Archive className="h-3 w-3" />}
+                              <span>{item.archived ? t('استعادة', 'Restore') : t('أرشفة', 'Archive')}</span>
+                            </button>
+                          </div>
 
                           {confirmDeleteId === item.id ? (
                             <div className="flex items-center gap-2">
@@ -345,25 +459,25 @@ export function DashboardPage({
                                 onClick={() => void handleDelete(item.id)}
                                 className="cursor-pointer font-medium text-red-300 hover:text-red-200"
                               >
-                                تأكيد الحذف
+                                {t('تأكيد الحذف', 'Confirm')}
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteId(null)}
-                                className="cursor-pointer text-[#d5dce8]/60 hover:text-white"
+                                className="cursor-pointer opacity-60 hover:opacity-100"
                               >
-                                إلغاء
+                                {t('إلغاء', 'Cancel')}
                               </button>
                             </div>
                           ) : (
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteId(item.id)}
-                              aria-label="حذف المعايدة"
-                              className="inline-flex cursor-pointer items-center gap-1 text-red-300/70 hover:text-red-200"
+                              aria-label={t('حذف الهدية', 'Delete gift')}
+                              className="inline-flex cursor-pointer items-center gap-1 text-red-300/75 hover:text-red-200"
                             >
                               <Trash2 className="h-3 w-3" />
-                              <span>حذف</span>
+                              <span>{t('حذف', 'Delete')}</span>
                             </button>
                           )}
                         </div>
@@ -381,6 +495,11 @@ export function DashboardPage({
         isOpen={shareItem !== null}
         greetingId={shareItem?.id || ''}
         title={shareItem?.title || ''}
+        recipientName={shareItem?.recipientName}
+        occasionLabel={
+          shareItem?.customOccasion ||
+          (shareOccasion ? (isArabic ? shareOccasion.labelAr : shareOccasion.labelEn) : undefined)
+        }
         onClose={() => setShareItem(null)}
         onOpenGreeting={onOpenPublicLink}
       />

@@ -19,6 +19,7 @@ interface MusicEditorTabProps {
   draft: GreetingEditorDraft;
   audioFileName: string;
   uploading: string | null;
+  uploadProgress?: number;
   storageError: string | null;
   onChange: (updater: (prev: GreetingEditorDraft) => GreetingEditorDraft) => void;
   onUploadAudio: (file: File | undefined) => Promise<void>;
@@ -30,6 +31,7 @@ export function MusicEditorTab({
   draft,
   audioFileName,
   uploading,
+  uploadProgress = 0,
   storageError,
   onChange,
   onUploadAudio,
@@ -90,9 +92,24 @@ export function MusicEditorTab({
       <div>
         <h2 className="text-xl font-semibold text-[#f7f5f0]">الموسيقى والغلاف</h2>
         <p className="mt-1 text-xs font-light text-[#d5dce8]/65">
-          ارفع مقطوعتك بصيغة MP3 أو WAV أو M4A أو OGG (حتى 8 ميجابايت)، أو اعتمد المعزوفة الليلية الهادئة المدمجة تلقائياً.
+          ارفع مقطوعتك بصيغة MP3 أو WAV أو M4A أو OGG (حتى 12 ميجابايت) إلى التخزين الخاص الآمن عبر Supabase، أو أضف رابطاً مباشراً HTTPS.
         </p>
       </div>
+
+      {(uploading === 'audio' || uploading === 'musicCover') && (
+        <div className="rounded-2xl border border-[#e5c57a]/30 bg-[#e5c57a]/10 p-3.5 text-xs">
+          <div className="mb-1.5 flex items-center justify-between text-[#f7e6b8]">
+            <span>{uploading === 'audio' ? 'جاري رفع الملف الصوتي بشكل آمن...' : 'جاري رفع صورة الغلاف...'}</span>
+            <span className="tabular-nums">{uploadProgress}%</span>
+          </div>
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-[#f4d78f] to-[#d9aa4d] transition-all duration-200"
+              style={{ width: `${Math.max(4, uploadProgress)}%` }}
+            />
+          </div>
+        </div>
+      )}
 
       {storageError && (
         <div
@@ -101,7 +118,7 @@ export function MusicEditorTab({
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-300" />
           <div className="space-y-1">
-            <p className="font-semibold text-red-200">لم يكتمل الرفع إلى Firebase Storage</p>
+            <p className="font-semibold text-red-200">لم يكتمل الرفع إلى Supabase Storage</p>
             <p className="font-light">{storageError}</p>
           </div>
         </div>

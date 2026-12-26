@@ -6,7 +6,7 @@ import {
   type PersonalizationSettings,
   type SceneKey,
 } from '../config/PersonalizationConfig';
-import { TEMPLATE_PRESETS, type TemplateId } from '../types/platform';
+import { DEFAULT_EFFECTS, TEMPLATE_PRESETS, type EffectsConfig, type TemplateId } from '../types/platform';
 import { FireworksEngine, type FireworksHandle, type FireworksMode } from './FireworksEngine';
 import { ParticleEngine } from './ParticleEngine';
 import { PremiumMusicPlayer } from './PremiumMusicPlayer';
@@ -16,6 +16,7 @@ import { FloatingNav } from './ui/FloatingNav';
 interface AppShellProps {
   customConfig?: PersonalizationSettings;
   templateId?: TemplateId;
+  effects?: Partial<EffectsConfig>;
   topBanner?: ReactNode;
   onExit?: () => void;
 }
@@ -23,10 +24,12 @@ interface AppShellProps {
 export function AppShell({
   customConfig,
   templateId = 'apple_liquid_glass',
+  effects,
   topBanner,
 }: AppShellProps) {
   const activeConfig = customConfig ?? personalizationConfig;
   const preset = TEMPLATE_PRESETS[templateId] || TEMPLATE_PRESETS.apple_liquid_glass;
+  const resolvedEffects = { ...DEFAULT_EFFECTS, ...(effects || {}) };
   const scenes = activeConfig.sceneOrder;
 
   const [sceneIndex, setSceneIndex] = useState(0);
@@ -145,10 +148,14 @@ export function AppShell({
   const handleStart = useCallback(() => {
     setHasInteracted(true);
     setIntroReveal(1);
-    void audioRef.current?.play();
-    fireworksRef.current?.launchVolley(2, false);
+    if (resolvedEffects.musicEnabled) {
+      void audioRef.current?.play();
+    }
+    if (resolvedEffects.fireworks) {
+      fireworksRef.current?.launchVolley(2, false);
+    }
     goToIndex(safeIdx + 1);
-  }, [goToIndex, safeIdx]);
+  }, [goToIndex, safeIdx, resolvedEffects.musicEnabled, resolvedEffects.fireworks]);
 
   const handleNext = useCallback(() => goToIndex(safeIdx + 1), [goToIndex, safeIdx]);
   const handleBack = useCallback(() => goToIndex(safeIdx - 1), [goToIndex, safeIdx]);
@@ -159,11 +166,13 @@ export function AppShell({
       if (idx === -1) return;
       if (!hasInteracted && idx > 0) {
         setHasInteracted(true);
-        void audioRef.current?.play();
+        if (resolvedEffects.musicEnabled) {
+          void audioRef.current?.play();
+        }
       }
       goToIndex(idx);
     },
-    [scenes, hasInteracted, goToIndex]
+    [scenes, hasInteracted, goToIndex, resolvedEffects.musicEnabled]
   );
 
   const handleReplay = useCallback(() => goToIndex(0), [goToIndex]);
@@ -202,7 +211,7 @@ export function AppShell({
           />
         )}
 
-        {!preset.isLight && (
+        {!preset.isLight && resolvedEffects.particles && (
           <ParticleEngine
             parallax={parallax}
             formYear={activeScene === 'final'}
@@ -216,7 +225,7 @@ export function AppShell({
 
         <FireworksEngine
           ref={fireworksRef}
-          mode={preset.isLight && activeScene !== 'sky' ? 'off' : fireworksMode}
+          mode={!resolvedEffects.fireworks || (preset.isLight && activeScene !== 'sky') ? 'off' : fireworksMode}
           density={activeConfig.animation.fireworksDensity}
         />
 
@@ -244,11 +253,13 @@ export function AppShell({
           onCelebrateStart={handleCelebrateStart}
         />
 
-        <PremiumMusicPlayer
-          controller={audioRef.current}
-          config={activeConfig}
-          hasInteracted={hasInteracted}
-        />
+        {resolvedEffects.musicEnabled && (
+          <PremiumMusicPlayer
+            controller={audioRef.current}
+            config={activeConfig}
+            hasInteracted={hasInteracted}
+          />
+        )}
       </div>
     </MotionConfig>
   );

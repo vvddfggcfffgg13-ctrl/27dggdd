@@ -1,13 +1,16 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { QRCodeSVG } from 'qrcode.react';
-import { Check, Copy, ExternalLink, MessageCircle, Send, X } from 'lucide-react';
+import { Check, Copy, ExternalLink, MessageCircle, Send, Sparkles, X } from 'lucide-react';
+import { usePreferences } from '../../contexts/PreferencesContext';
 import { GlassButton } from '../ui/GlassButton';
 
 interface ShareModalProps {
   isOpen: boolean;
   greetingId: string;
   title: string;
+  recipientName?: string;
+  occasionLabel?: string;
   onClose: () => void;
   onOpenGreeting?: (id: string) => void;
 }
@@ -16,9 +19,12 @@ export function ShareModal({
   isOpen,
   greetingId,
   title,
+  recipientName,
+  occasionLabel,
   onClose,
   onOpenGreeting,
 }: ShareModalProps) {
+  const { t } = usePreferences();
   const [copied, setCopied] = useState(false);
 
   const shareUrl =
@@ -26,7 +32,12 @@ export function ShareModal({
       ? `${window.location.origin}/g/${greetingId}`
       : `/g/${greetingId}`;
 
-  const encodedText = encodeURIComponent(`أعددت لك مفاجأة خاصة: ${title} ✨\n${shareUrl}`);
+  const encodedText = encodeURIComponent(
+    t(
+      `أعددت لك هدية رقمية خاصة عبر MOMENTS: ${title} ✨\n${shareUrl}`,
+      `I created a special digital gift for you on MOMENTS: ${title} ✨\n${shareUrl}`
+    )
+  );
   const whatsappHref = `https://wa.me/?text=${encodedText}`;
   const telegramHref = `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(title)}`;
 
@@ -56,23 +67,38 @@ export function ShareModal({
             exit={{ opacity: 0, scale: 0.94, y: 12 }}
             transition={{ type: 'spring', stiffness: 320, damping: 28 }}
             onClick={(e) => e.stopPropagation()}
-            className="ios-glass-modal relative w-full max-w-[420px] rounded-[32px] p-6 text-center sm:p-7"
+            className="ios-glass-modal relative w-full max-w-[440px] rounded-[32px] p-6 text-center sm:p-7"
           >
             <button
               type="button"
               onClick={onClose}
-              aria-label="إغلاق"
+              aria-label={t('إغلاق', 'Close')}
               className="ios-glass-subtle absolute left-5 top-5 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-white/80 hover:text-white"
             >
               <X className="h-4 w-4" />
             </button>
 
-            <h3 className="text-xl font-semibold text-[#f7f5f0]">رابط المعايدة جاهز ✨</h3>
-            <p className="mt-1.5 text-sm font-light text-[#d5dce8]/70">{title}</p>
+            <h3 className="text-xl font-semibold text-[#f7f5f0]">
+              {t('رابط هديتك جاهز ✨', 'Your Gift Link is Ready ✨')}
+            </h3>
+
+            {/* Social Share Preview Card */}
+            <div className="mx-auto mt-4 rounded-2xl border border-[#e5c57a]/28 bg-[radial-gradient(circle_at_30%_20%,rgba(229,197,122,0.22),rgba(10,18,40,0.88))] p-4 text-start">
+              <div className="mb-1 flex items-center justify-between text-[10px] uppercase tracking-[0.18em] text-[#e5c57a]">
+                <span>MOMENTS</span>
+                <Sparkles className="h-3 w-3" />
+              </div>
+              <p className="text-sm font-semibold text-white">{title}</p>
+              <p className="mt-0.5 text-xs text-[#d5dce8]/70">
+                {recipientName ? t(`إلى: ${recipientName}`, `For: ${recipientName}`) : ''}
+                {recipientName && occasionLabel ? ' · ' : ''}
+                {occasionLabel || t('هدية رقمية تفاعلية', 'Interactive Digital Gift')}
+              </p>
+            </div>
 
             {/* Real SVG QR Code */}
-            <div className="mx-auto my-6 inline-flex rounded-[24px] border border-white/20 bg-white p-4 shadow-xl">
-              <QRCodeSVG value={shareUrl} size={164} bgColor="#ffffff" fgColor="#0a1630" level="M" />
+            <div className="mx-auto my-5 inline-flex rounded-[22px] border border-white/20 bg-white p-3.5 shadow-xl">
+              <QRCodeSVG value={shareUrl} size={148} bgColor="#ffffff" fgColor="#0a1630" level="M" />
             </div>
 
             {/* Shareable Link Box */}
@@ -92,12 +118,12 @@ export function ShareModal({
                 className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl bg-[#e5c57a]/20 px-3 text-xs font-medium text-[#f7e6b8] transition-colors hover:bg-[#e5c57a]/32"
               >
                 {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                <span>{copied ? 'تم النسخ' : 'نسخ'}</span>
+                <span>{copied ? t('تم النسخ', 'Copied') : t('نسخ', 'Copy')}</span>
               </button>
             </div>
 
             {/* Social Share Actions */}
-            <div className="mt-5 grid grid-cols-2 gap-2.5">
+            <div className="mt-4 grid grid-cols-2 gap-2.5">
               <a
                 href={whatsappHref}
                 target="_blank"
@@ -119,7 +145,7 @@ export function ShareModal({
             </div>
 
             {onOpenGreeting && (
-              <div className="mt-5">
+              <div className="mt-4">
                 <GlassButton
                   variant="primary"
                   size="md"
@@ -130,7 +156,7 @@ export function ShareModal({
                   }}
                 >
                   <ExternalLink className="h-4 w-4" />
-                  <span>فتح رابط المعايدة</span>
+                  <span>{t('فتح رابط الهدية', 'Open Gift Link')}</span>
                 </GlassButton>
               </div>
             )}

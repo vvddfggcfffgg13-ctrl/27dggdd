@@ -7,6 +7,7 @@ import {
   getDocs,
   increment,
   limit,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -14,26 +15,30 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { personalizationConfig, type PersonalizationSettings } from '../config/PersonalizationConfig';
+import { getOccasionById, type OccasionId } from '../data/occasions';
 import {
+  DEFAULT_EFFECTS,
+  DEFAULT_GAMES,
   TEMPLATE_PRESETS,
+  type EffectsConfig,
+  type GamesConfig,
   type GreetingEditorDraft,
   type GreetingMeta,
   type GreetingPayload,
   type GreetingStatus,
   type TemplateId,
 } from '../types/platform';
-import { OperationType, auth, db, handleFirestoreError, storage } from './firebase';
+import { OperationType, auth, db, handleFirestoreError } from './firebase';
 import {
   DEFAULT_TIMEZONE,
   DEFAULT_UNLOCK_LOCAL,
   localDateTimeToUtcDate,
   utcMsToLocalInput,
 } from './serverTime';
+import { MAX_AUDIO_BYTES, MAX_IMAGE_BYTES, uploadMediaToSupabase } from './supabaseMedia';
 
-export const MAX_IMAGE_BYTES = 4 * 1024 * 1024; // 4MB
-export const MAX_AUDIO_BYTES = 8 * 1024 * 1024; // 8MB
+export { MAX_AUDIO_BYTES, MAX_IMAGE_BYTES };
 
 export function generateGreetingId(): string {
   const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -41,18 +46,24 @@ export function generateGreetingId(): string {
   for (let i = 0; i < 8; i++) {
     rand += chars[Math.floor(Math.random() * chars.length)];
   }
-  return `ny27-${rand}`;
+  return `mm-${rand}`;
 }
 
-export function createEmptyDraft(): GreetingEditorDraft {
+export function createEmptyDraft(templateId: TemplateId = 'apple_liquid_glass', occasionId?: OccasionId): GreetingEditorDraft {
+  const preset = TEMPLATE_PRESETS[templateId] || TEMPLATE_PRESETS.apple_liquid_glass;
+  const resolvedOccasion = occasionId || preset.defaultOccasion || 'surprise';
+  const occasion = getOccasionById(resolvedOccasion);
   return {
-    title: 'معايدة خاصة لعام 2027',
+    title: occasion ? occasion.defaultTitleAr : 'لحظة خاصة كُتبت لك',
     recipientName: '',
     senderName: '',
-    subtitle: '«ثمة لحظاتٍ تستحق أن تُخلّد في الذاكرة.»',
+    subtitle: occasion ? occasion.defaultSubtitleAr : '«ثمة لحظاتٍ تستحق أن تُخلّد في الذاكرة.»',
     coverImageUrl: '',
-    templateId: 'apple_liquid_glass',
-    openMode: 'scheduled',
+    coverStoragePath: '',
+    occasionId: resolvedOccasion,
+    customOccasion: '',
+    templateId,
+    openMode: 'immediate',
     unlockLocalDateTime: DEFAULT_UNLOCK_LOCAL,
     timezone: DEFAULT_TIMEZONE,
     letterTitle: 'رسالة كُتبت لك...',
@@ -69,17 +80,27 @@ export function createEmptyDraft(): GreetingEditorDraft {
     scenes: [...personalizationConfig.sceneOrder],
     music: {
       title: personalizationConfig.music.title,
-      artist: personalizationConfig.music.artist,
+      artist: 'MOMENTS',
       url: '',
       coverUrl: personalizationConfig.music.coverArt,
+      storagePath: '',
+      coverStoragePath: '',
     },
     memories: personalizationConfig.memories.items.map((m) => ({
       id: m.id,
       title: m.title,
       caption: m.caption,
       imageUrl: '',
+      storagePath: '',
       tone: m.tone,
     })),
+    effects: { ...DEFAULT_EFFECTS },
+    games: {
+      ...DEFAULT_GAMES,
+      surpriseLayers: [...DEFAULT_GAMES.surpriseLayers],
+      wheelPrizes: [...DEFAULT_GAMES.wheelPrizes],
+      quizQuestions: DEFAULT_GAMES.quizQuestions.map((q) => ({ ...q, options: [...q.options] })),
+    },
   };
 }
 
@@ -97,8 +118,11 @@ function parseMeta(id: string, data: Record<string, unknown>): GreetingMeta {
   return {
     id,
     ownerId: String(data.ownerId || ''),
-    title: String(data.title || 'معايدة خاصة'),
+    title: String(data.title || 'هدية رقمية'),
     recipientName: String(data.recipientName || ''),
+    occasionId: (data.occasionId as OccasionId) || 'new_year',
+    customOccasion: String(data.customOccasion || ''),
+    archived: Boolean(data.archived),
     templateId: (data.templateId as TemplateId) || 'apple_liquid_glass',
     status: (data.status as GreetingStatus) || 'draft',
     openMode: (data.openMode as 'immediate' | 'scheduled') || 'scheduled',
@@ -106,17 +130,64 @@ function parseMeta(id: string, data: Record<string, unknown>): GreetingMeta {
     unlockAtIso: new Date(unlockMs).toISOString(),
     timezone: String(data.timezone || DEFAULT_TIMEZONE),
     viewsCount: Number(data.viewsCount || 0),
+    interactionsCount: Number(data.interactionsCount || 0),
     createdAtMs: toMs(data.createdAt),
     updatedAtMs: toMs(data.updatedAt),
   };
 }
 
 function sanitizeSafeUrl(url: string): string {
-  const trimmed = url.trim();
+  const trimmed = (url || '').trim();
   if (!trimmed) return '';
   if (trimmed.startsWith('https://')) return trimmed.slice(0, 1000);
   if (/^\/[a-zA-Z0-9_\-./]+$/.test(trimmed)) return trimmed.slice(0, 1000);
   return '';
+}
+
+function sanitizeSafeStoragePath(p?: string): string {
+  const trimmed = (p || '').trim();
+  if (!trimmed) return '';
+  if (/^users\/[a-zA-Z0-9_-]+\/greetings\/[a-zA-Z0-9_-]+\/[a-zA-Z0-9_\-./]+$/.test(trimmed)) {
+    return trimmed.slice(0, 400);
+  }
+  return '';
+}
+
+function normalizeEffects(raw?: Partial<EffectsConfig>): EffectsConfig {
+  return {
+    giftBox3d: raw?.giftBox3d ?? DEFAULT_EFFECTS.giftBox3d,
+    fireworks: raw?.fireworks ?? DEFAULT_EFFECTS.fireworks,
+    confetti: raw?.confetti ?? DEFAULT_EFFECTS.confetti,
+    particles: raw?.particles ?? DEFAULT_EFFECTS.particles,
+    musicEnabled: raw?.musicEnabled ?? DEFAULT_EFFECTS.musicEnabled,
+  };
+}
+
+function normalizeGames(raw?: Partial<GamesConfig>): GamesConfig {
+  return {
+    enabled: raw?.enabled ?? DEFAULT_GAMES.enabled,
+    surpriseLayers:
+      Array.isArray(raw?.surpriseLayers) && raw.surpriseLayers.length > 0
+        ? raw.surpriseLayers.slice(0, 6).map((s) => String(s).slice(0, 220))
+        : [...DEFAULT_GAMES.surpriseLayers],
+    wheelPrizes:
+      Array.isArray(raw?.wheelPrizes) && raw.wheelPrizes.length >= 2
+        ? raw.wheelPrizes.slice(0, 10).map((s) => String(s).slice(0, 80))
+        : [...DEFAULT_GAMES.wheelPrizes],
+    secretMessage:
+      typeof raw?.secretMessage === 'string' && raw.secretMessage.trim()
+        ? raw.secretMessage.slice(0, 600)
+        : DEFAULT_GAMES.secretMessage,
+    quizQuestions:
+      Array.isArray(raw?.quizQuestions) && raw.quizQuestions.length > 0
+        ? raw.quizQuestions.slice(0, 8).map((q, idx) => ({
+            id: String(q.id || `q${idx + 1}`).slice(0, 40),
+            question: String(q.question || '').slice(0, 200),
+            options: Array.isArray(q.options) ? q.options.slice(0, 4).map((o) => String(o).slice(0, 100)) : [],
+            correctIndex: Math.max(0, Math.min(3, Number(q.correctIndex || 0))),
+          }))
+        : DEFAULT_GAMES.quizQuestions.map((q) => ({ ...q, options: [...q.options] })),
+  };
 }
 
 export async function saveGreeting(
@@ -125,7 +196,7 @@ export async function saveGreeting(
   options?: { isNew?: boolean }
 ): Promise<GreetingMeta> {
   const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error('يجب تسجيل الدخول أولاً لحفظ المعايدة.');
+  if (!uid) throw new Error('يجب تسجيل الدخول أولاً لحفظ الهدية.');
 
   const id = draft.id && /^[a-zA-Z0-9_-]{3,64}$/.test(draft.id) ? draft.id : generateGreetingId();
   const unlockDate =
@@ -136,17 +207,24 @@ export async function saveGreeting(
   const metaRef = doc(db, 'greetings', id);
   const payloadRef = doc(db, 'greetings', id, 'payload', 'content');
 
+  const safeOccasionId = (draft.occasionId || 'surprise').replace(/[^a-z0-9_-]/g, '').slice(0, 40) || 'surprise';
+  const safeCustomOccasion = (draft.customOccasion || '').trim().slice(0, 80);
+
   const metaData = {
     id,
     ownerId: uid,
-    title: draft.title.trim().slice(0, 140) || 'معايدة خاصة',
+    title: draft.title.trim().slice(0, 140) || 'هدية رقمية خاصة',
     recipientName: draft.recipientName.trim().slice(0, 100),
+    occasionId: safeOccasionId,
+    customOccasion: safeCustomOccasion,
+    archived: false,
     templateId: draft.templateId,
     status: targetStatus,
     openMode: draft.openMode,
     unlockAt: Timestamp.fromDate(unlockDate),
     timezone: draft.timezone.slice(0, 64),
     viewsCount: 0,
+    interactionsCount: 0,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
@@ -157,6 +235,9 @@ export async function saveGreeting(
     recipientName: draft.recipientName.trim().slice(0, 100),
     subtitle: draft.subtitle.trim().slice(0, 300),
     coverImageUrl: sanitizeSafeUrl(draft.coverImageUrl),
+    coverStoragePath: sanitizeSafeStoragePath(draft.coverStoragePath),
+    occasionId: safeOccasionId,
+    customOccasion: safeCustomOccasion,
     letterTitle: draft.letterTitle.trim().slice(0, 160),
     letterBody: draft.letterBody.slice(0, 12000),
     letterFont: draft.letterFont,
@@ -170,18 +251,23 @@ export async function saveGreeting(
     })),
     scenes: draft.scenes.length > 0 ? draft.scenes.slice(0, 8) : ['intro', 'letter', 'final'],
     music: {
-      title: draft.music.title.trim().slice(0, 140) || 'Midnight Reflection',
-      artist: draft.music.artist.trim().slice(0, 120) || 'New Year 2027',
+      title: draft.music.title.trim().slice(0, 140) || 'Moment Melody',
+      artist: draft.music.artist.trim().slice(0, 120) || 'MOMENTS',
       url: sanitizeSafeUrl(draft.music.url),
       coverUrl: sanitizeSafeUrl(draft.music.coverUrl),
+      storagePath: sanitizeSafeStoragePath(draft.music.storagePath),
+      coverStoragePath: sanitizeSafeStoragePath(draft.music.coverStoragePath),
     },
     memories: draft.memories.slice(0, 12).map((m) => ({
       id: m.id.slice(0, 40),
       title: m.title.trim().slice(0, 120),
       caption: m.caption.trim().slice(0, 400),
       imageUrl: sanitizeSafeUrl(m.imageUrl),
+      storagePath: sanitizeSafeStoragePath(m.storagePath),
       tone: m.tone,
     })),
+    effects: normalizeEffects(draft.effects),
+    games: normalizeGames(draft.games),
     updatedAt: serverTimestamp(),
   };
 
@@ -200,8 +286,6 @@ export async function saveGreeting(
     }
 
     if (!existingSnapData) {
-      // Sequential create: rules on payload/content verify parent exists() in DB,
-      // which requires greetings/{id} to be committed before payload/content is created.
       failPath = `greetings/${id}`;
       failOp = OperationType.CREATE;
       await setDoc(metaRef, metaData);
@@ -219,6 +303,8 @@ export async function saveGreeting(
       await updateDoc(metaRef, {
         title: metaData.title,
         recipientName: metaData.recipientName,
+        occasionId: metaData.occasionId,
+        customOccasion: metaData.customOccasion,
         templateId: metaData.templateId,
         status: metaData.status,
         openMode: metaData.openMode,
@@ -249,6 +335,9 @@ export async function saveGreeting(
       ownerId: uid,
       title: metaData.title,
       recipientName: metaData.recipientName,
+      occasionId: safeOccasionId as OccasionId,
+      customOccasion: safeCustomOccasion,
+      archived: Boolean(existingSnapData?.archived),
       templateId: metaData.templateId,
       status: metaData.status,
       openMode: metaData.openMode,
@@ -256,6 +345,7 @@ export async function saveGreeting(
       unlockAtIso: unlockDate.toISOString(),
       timezone: metaData.timezone,
       viewsCount: existingSnapData ? Number(existingSnapData.viewsCount || 0) : 0,
+      interactionsCount: existingSnapData ? Number(existingSnapData.interactionsCount || 0) : 0,
       createdAtMs: existingSnapData ? toMs(existingSnapData.createdAt) : Date.now(),
       updatedAtMs: Date.now(),
     };
@@ -268,11 +358,7 @@ export async function listMyGreetings(): Promise<GreetingMeta[]> {
   const uid = auth.currentUser?.uid;
   if (!uid) return [];
   try {
-    const q = query(
-      collection(db, 'greetings'),
-      where('ownerId', '==', uid),
-      limit(50)
-    );
+    const q = query(collection(db, 'greetings'), where('ownerId', '==', uid), limit(60));
     const snap = await getDocs(q);
     return snap.docs
       .map((d) => parseMeta(d.id, d.data() as Record<string, unknown>))
@@ -298,7 +384,6 @@ export async function getGreetingPayload(id: string): Promise<GreetingPayload | 
     if (!snap.exists()) return null;
     return snap.data() as GreetingPayload;
   } catch {
-    // Expected permission denial when greeting is still locked before unlockAt!
     return null;
   }
 }
@@ -314,6 +399,29 @@ export async function setGreetingStatus(id: string, status: GreetingStatus): Pro
   }
 }
 
+export async function setGreetingArchived(id: string, archived: boolean): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'greetings', id), {
+      archived,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `greetings/${id}`);
+  }
+}
+
+export async function duplicateGreeting(id: string): Promise<GreetingMeta> {
+  const meta = await getGreetingMeta(id);
+  const payload = await getGreetingPayload(id);
+  if (!meta || !payload) {
+    throw new Error('تعذر نسخ هذه الهدية.');
+  }
+  const copyDraft = hydrateDraftFromRecord(meta, payload);
+  copyDraft.id = generateGreetingId();
+  copyDraft.title = `${meta.title} (نسخة)`.slice(0, 140);
+  return saveGreeting(copyDraft, 'draft', { isNew: true });
+}
+
 export async function deleteGreeting(id: string): Promise<void> {
   try {
     const batch = writeBatch(db);
@@ -327,8 +435,7 @@ export async function deleteGreeting(id: string): Promise<void> {
 
 export async function recordGreetingView(id: string): Promise<void> {
   try {
-    const metaRef = doc(db, 'greetings', id);
-    await updateDoc(metaRef, {
+    await updateDoc(doc(db, 'greetings', id), {
       viewsCount: increment(1),
     });
     const viewId = `v_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -337,8 +444,73 @@ export async function recordGreetingView(id: string): Promise<void> {
       viewedAt: serverTimestamp(),
     });
   } catch {
-    // Silent non-blocking view logging
+    // Non-blocking telemetry
   }
+}
+
+export async function recordGreetingInteraction(id: string): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'greetings', id), {
+      interactionsCount: increment(1),
+    });
+  } catch {
+    // Non-blocking interaction counter
+  }
+}
+
+export interface ContentReportRecord {
+  id: string;
+  greetingId: string;
+  reason: string;
+  details: string;
+  status: 'open' | 'reviewed' | 'resolved';
+  createdAtMs: number;
+}
+
+export async function submitContentReport(
+  greetingId: string,
+  reason: string,
+  details: string
+): Promise<void> {
+  const reportId = `rep_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const body: Record<string, unknown> = {
+    greetingId: greetingId.slice(0, 64),
+    reason: reason.trim().slice(0, 120) || 'محتوى غير مناسب',
+    details: details.trim().slice(0, 1000),
+    status: 'open',
+    createdAt: serverTimestamp(),
+  };
+  if (auth.currentUser?.uid) {
+    body.reporterUid = auth.currentUser.uid;
+  }
+  await setDoc(doc(db, 'reports', reportId), body);
+}
+
+export async function listReportsForAdmin(): Promise<ContentReportRecord[]> {
+  try {
+    const q = query(collection(db, 'reports'), orderBy('createdAt', 'desc'), limit(50));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data() as Record<string, unknown>;
+      return {
+        id: d.id,
+        greetingId: String(data.greetingId || ''),
+        reason: String(data.reason || ''),
+        details: String(data.details || ''),
+        status: (data.status as ContentReportRecord['status']) || 'open',
+        createdAtMs: toMs(data.createdAt),
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'reports');
+  }
+}
+
+export async function updateReportStatus(
+  reportId: string,
+  status: 'open' | 'reviewed' | 'resolved'
+): Promise<void> {
+  await updateDoc(doc(db, 'reports', reportId), { status });
 }
 
 export function hydrateDraftFromRecord(
@@ -352,6 +524,9 @@ export function hydrateDraftFromRecord(
     senderName: payload.senderName || '',
     subtitle: payload.subtitle || '',
     coverImageUrl: payload.coverImageUrl || '',
+    coverStoragePath: payload.coverStoragePath || '',
+    occasionId: payload.occasionId || meta.occasionId || 'new_year',
+    customOccasion: payload.customOccasion || meta.customOccasion || '',
     templateId: meta.templateId,
     openMode: meta.openMode,
     unlockLocalDateTime: utcMsToLocalInput(meta.unlockAtMs, meta.timezone),
@@ -364,130 +539,42 @@ export function hydrateDraftFromRecord(
     wishes: payload.wishes || [],
     scenes: payload.scenes || [...personalizationConfig.sceneOrder],
     music: payload.music || {
-      title: 'Midnight Reflection',
-      artist: 'New Year 2027',
+      title: 'Moment Melody',
+      artist: 'MOMENTS',
       url: '',
       coverUrl: personalizationConfig.music.coverArt,
     },
-    memories: payload.memories || [],
+    memories: (payload.memories || []).map((m) => ({
+      ...m,
+      storagePath: m.storagePath || '',
+    })),
+    effects: normalizeEffects(payload.effects),
+    games: normalizeGames(payload.games),
   };
-}
-
-export function diagnoseStorageError(err: unknown): string {
-  const code =
-    err && typeof err === 'object' && 'code' in err
-      ? String((err as { code?: unknown }).code || '')
-      : '';
-  const message = err instanceof Error ? err.message : String(err || '');
-
-  switch (code) {
-    case 'storage/unauthorized':
-      return 'تم رفض الرفع من Firebase Storage (storage/unauthorized): قواعد الحماية على حاوية التخزين لا تسمح حالياً بالرفع إلى مسار greetings/{uid}/**. يلزم تحديث قواعد Storage في لوحة Firebase Console.';
-    case 'storage/unauthenticated':
-      return 'انتهت صلاحية الجلسة (storage/unauthenticated). يرجى تسجيل الدخول مرة أخرى ثم إعادة المحاولة.';
-    case 'storage/bucket-not-found':
-    case 'storage/project-not-found':
-      return 'حاوية Firebase Storage غير مفعّلة أو غير موجودة لهذا المشروع (storage/bucket-not-found). يرجى تفعيل Storage من لوحة Firebase Console.';
-    case 'storage/quota-exceeded':
-      return 'تم تجاوز المساحة أو الحصة المسموح بها في Firebase Storage (storage/quota-exceeded).';
-    case 'storage/retry-limit-exceeded':
-      return 'انتهت مهلة الاتصال أثناء رفع الملف إلى Firebase Storage. تحقق من الإنترنت أو إعدادات CORS ثم أعد المحاولة.';
-    case 'storage/canceled':
-      return 'تم إلغاء عملية الرفع.';
-    case 'storage/invalid-format':
-    case 'storage/invalid-argument':
-      return 'صيغة الملف غير مدعومة من Firebase Storage.';
-    default:
-      if (/cors|network|failed to fetch/i.test(message)) {
-        return 'تعذر الوصول إلى Firebase Storage بسبب الشبكة أو إعدادات CORS لحاوية التخزين.';
-      }
-      if (code) {
-        return `فشل الرفع إلى Firebase Storage (${code}): ${message}`;
-      }
-      return message || 'تعذر رفع الملف إلى Firebase Storage.';
-  }
-}
-
-function resolveValidatedContentType(file: File, kind: 'image' | 'audio'): string {
-  const ext = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || '';
-
-  if (kind === 'image') {
-    const allowedImageMimes = ['image/jpeg', 'image/png', 'image/webp'];
-    if (allowedImageMimes.includes(file.type)) return file.type;
-    if (ext === 'jpg' || ext === 'jpeg') return 'image/jpeg';
-    if (ext === 'png') return 'image/png';
-    if (ext === 'webp') return 'image/webp';
-    throw new Error('صيغة الصورة يجب أن تكون JPG أو PNG أو WebP.');
-  }
-
-  const allowedAudioMimes: Record<string, string> = {
-    'audio/mpeg': 'audio/mpeg',
-    'audio/mp3': 'audio/mpeg',
-    'audio/wav': 'audio/wav',
-    'audio/x-wav': 'audio/wav',
-    'audio/ogg': 'audio/ogg',
-    'audio/mp4': 'audio/mp4',
-    'audio/x-m4a': 'audio/mp4',
-    'audio/aac': 'audio/aac',
-  };
-  if (file.type && allowedAudioMimes[file.type]) {
-    return allowedAudioMimes[file.type];
-  }
-  if (ext === 'mp3') return 'audio/mpeg';
-  if (ext === 'wav') return 'audio/wav';
-  if (ext === 'ogg') return 'audio/ogg';
-  if (ext === 'm4a' || ext === 'mp4') return 'audio/mp4';
-  if (ext === 'aac') return 'audio/aac';
-  throw new Error('صيغة الملف الصوتي يجب أن تكون MP3 أو WAV أو OGG أو M4A.');
 }
 
 /**
- * Uploads an image or audio file to Firebase Storage under the authenticated owner's folder.
- * Throws a descriptive Arabic diagnostic error on failure — never fakes upload success.
+ * Uploads an image or audio asset to private Supabase Storage via Netlify Functions.
+ * Preserves progress callback and honest Arabic error messages.
  */
 export async function uploadGreetingAsset(
   file: File,
   kind: 'image' | 'audio',
-  greetingId: string
-): Promise<string> {
-  const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error('يجب تسجيل الدخول لرفع الملفات.');
-
-  if (kind === 'image' && file.size > MAX_IMAGE_BYTES) {
-    throw new Error('حجم الصورة يجب ألا يتجاوز 4 ميجابايت.');
-  }
-  if (kind === 'audio' && file.size > MAX_AUDIO_BYTES) {
-    throw new Error('حجم الملف الصوتي يجب ألا يتجاوز 8 ميجابايت.');
-  }
-
-  const contentType = resolveValidatedContentType(file, kind);
-  const ext =
-    file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') ||
-    (kind === 'image' ? 'jpg' : 'mp3');
-  const storagePath = `greetings/${uid}/${greetingId}/${kind}_${Date.now()}.${ext}`;
-  const storageRef = ref(storage, storagePath);
-
-  try {
-    await uploadBytes(storageRef, file, { contentType });
-    return await getDownloadURL(storageRef);
-  } catch (err) {
-    console.error('Firebase Storage Upload Error:', {
-      storagePath,
-      bucket: storage.app.options.storageBucket,
-      err,
-    });
-    throw new Error(diagnoseStorageError(err));
-  }
+  greetingId: string,
+  onProgress?: (percent: number) => void
+): Promise<{ url: string; storagePath: string }> {
+  const result = await uploadMediaToSupabase(file, kind, greetingId, onProgress);
+  return {
+    url: result.previewUrl,
+    storagePath: result.storagePath,
+  };
 }
 
-/**
- * Converts a GreetingEditorDraft (or published GreetingPayload) into the exact PersonalizationSettings
- * consumed by our original 7-scene cinematic Apple Liquid Glass experience!
- */
 export function buildExperienceConfigFromDraft(
   draft: GreetingEditorDraft
 ): PersonalizationSettings {
   const preset = TEMPLATE_PRESETS[draft.templateId] || TEMPLATE_PRESETS.apple_liquid_glass;
+  const occasion = getOccasionById(draft.occasionId);
   const paragraphs = draft.letterBody
     .split(/\n{2,}/)
     .map((p) => p.trim())
@@ -497,6 +584,10 @@ export function buildExperienceConfigFromDraft(
     ...personalizationConfig,
     recipientName: draft.recipientName,
     senderName: draft.senderName,
+    year:
+      draft.occasionId === 'new_year'
+        ? String(new Date().getFullYear() + 1)
+        : draft.customOccasion || occasion?.labelAr || 'MOMENTS',
     sceneOrder: draft.scenes.length > 0 ? draft.scenes : [...personalizationConfig.sceneOrder],
     colors: {
       midnightBlack: preset.bgBase,
@@ -508,7 +599,7 @@ export function buildExperienceConfigFromDraft(
     },
     music: {
       title: draft.music.title || personalizationConfig.music.title,
-      artist: draft.music.artist || personalizationConfig.music.artist,
+      artist: draft.music.artist || 'MOMENTS',
       src: draft.music.url || personalizationConfig.music.src,
       coverArt: draft.music.coverUrl || personalizationConfig.music.coverArt,
       fallbackDurationSec: personalizationConfig.music.fallbackDurationSec,
@@ -555,7 +646,13 @@ export function buildExperienceConfigFromDraft(
     },
     final: {
       ...personalizationConfig.final,
-      signature: draft.senderName ? `With Love, ${draft.senderName}.` : personalizationConfig.final.signature,
+      year:
+        draft.occasionId === 'new_year'
+          ? String(new Date().getFullYear() + 1)
+          : '✦',
+      signature: draft.senderName
+        ? `With Love, ${draft.senderName}.`
+        : personalizationConfig.final.signature,
     },
   };
 }

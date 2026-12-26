@@ -17,6 +17,10 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.admin == true;
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -41,6 +45,13 @@ service cloud.firestore {
       );
     }
 
+    function isValidOptionalStoragePath(p) {
+      return p is string && p.size() <= 400 && (
+        p.size() == 0 ||
+        p.matches('^users/[a-zA-Z0-9_\\-]+/greetings/[a-zA-Z0-9_\\-]+/[a-zA-Z0-9_\\-./]+$')
+      );
+    }
+
     // ===== Validation Blueprints =====
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll(['uid', 'displayName', 'createdAt', 'updatedAt'])
@@ -61,7 +72,11 @@ service cloud.firestore {
         'romantic_night',
         'aurora_dreams',
         'minimal_white',
-        'apple_liquid_glass'
+        'apple_liquid_glass',
+        'birthday_celebration',
+        'graduation_story',
+        'memory_album',
+        'interactive_gift_box'
       ];
     }
 
@@ -80,20 +95,25 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'id', 'ownerId', 'title', 'recipientName', 'templateId',
+          'id', 'ownerId', 'title', 'recipientName', 'occasionId',
+          'customOccasion', 'archived', 'templateId',
           'status', 'openMode', 'unlockAt', 'timezone', 'viewsCount',
-          'createdAt', 'updatedAt'
+          'interactionsCount', 'createdAt', 'updatedAt'
         ])
         && data.id is string && data.id == greetingId && isValidSlugId(data.id)
         && data.ownerId is string && isValidId(data.ownerId)
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
         && data.recipientName is string && data.recipientName.size() <= 100
+        && (!('occasionId' in data) || (data.occasionId is string && data.occasionId.size() <= 40 && data.occasionId.matches('^[a-z0-9_\\-]*$')))
+        && (!('customOccasion' in data) || (data.customOccasion is string && data.customOccasion.size() <= 80))
+        && (!('archived' in data) || data.archived is bool)
         && data.templateId is string && isValidTemplateId(data.templateId)
         && data.status is string && isValidStatus(data.status)
         && data.openMode is string && isValidOpenMode(data.openMode)
         && data.unlockAt is timestamp
         && data.timezone is string && data.timezone.size() >= 1 && data.timezone.size() <= 64
         && data.viewsCount is int && data.viewsCount >= 0
+        && (!('interactionsCount' in data) || (data.interactionsCount is int && data.interactionsCount >= 0))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -101,11 +121,33 @@ service cloud.firestore {
     function isValidMusicMap(m) {
       return m is map
         && m.keys().hasAll(['title', 'artist', 'url', 'coverUrl'])
-        && m.keys().hasOnly(['title', 'artist', 'url', 'coverUrl'])
+        && m.keys().hasOnly(['title', 'artist', 'url', 'coverUrl', 'storagePath', 'coverStoragePath'])
         && m.title is string && m.title.size() <= 140
         && m.artist is string && m.artist.size() <= 120
         && isValidOptionalUrl(m.url, 1000)
-        && isValidOptionalUrl(m.coverUrl, 1000);
+        && isValidOptionalUrl(m.coverUrl, 1000)
+        && (!('storagePath' in m) || isValidOptionalStoragePath(m.storagePath))
+        && (!('coverStoragePath' in m) || isValidOptionalStoragePath(m.coverStoragePath));
+    }
+
+    function isValidEffectsMap(e) {
+      return e is map
+        && e.keys().hasOnly(['giftBox3d', 'fireworks', 'confetti', 'particles', 'musicEnabled'])
+        && (!('giftBox3d' in e) || e.giftBox3d is bool)
+        && (!('fireworks' in e) || e.fireworks is bool)
+        && (!('confetti' in e) || e.confetti is bool)
+        && (!('particles' in e) || e.particles is bool)
+        && (!('musicEnabled' in e) || e.musicEnabled is bool);
+    }
+
+    function isValidGamesMap(g) {
+      return g is map
+        && g.keys().hasOnly(['enabled', 'surpriseLayers', 'wheelPrizes', 'secretMessage', 'quizQuestions'])
+        && (!('enabled' in g) || g.enabled is bool)
+        && (!('surpriseLayers' in g) || (g.surpriseLayers is list && g.surpriseLayers.size() <= 6))
+        && (!('wheelPrizes' in g) || (g.wheelPrizes is list && g.wheelPrizes.size() <= 10))
+        && (!('secretMessage' in g) || (g.secretMessage is string && g.secretMessage.size() <= 600))
+        && (!('quizQuestions' in g) || (g.quizQuestions is list && g.quizQuestions.size() <= 8));
     }
 
     function isValidGreetingPayload(data) {
@@ -117,15 +159,19 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'ownerId', 'senderName', 'recipientName', 'subtitle',
-          'coverImageUrl', 'letterTitle', 'letterBody', 'letterFont',
+          'coverImageUrl', 'coverStoragePath', 'occasionId', 'customOccasion',
+          'letterTitle', 'letterBody', 'letterFont',
           'letterSize', 'letterAlign', 'wishes', 'scenes', 'music',
-          'memories', 'updatedAt'
+          'memories', 'effects', 'games', 'updatedAt'
         ])
         && data.ownerId is string && isValidId(data.ownerId)
         && data.senderName is string && data.senderName.size() <= 100
         && data.recipientName is string && data.recipientName.size() <= 100
         && data.subtitle is string && data.subtitle.size() <= 300
         && isValidOptionalUrl(data.coverImageUrl, 1000)
+        && (!('coverStoragePath' in data) || isValidOptionalStoragePath(data.coverStoragePath))
+        && (!('occasionId' in data) || (data.occasionId is string && data.occasionId.size() <= 40))
+        && (!('customOccasion' in data) || (data.customOccasion is string && data.customOccasion.size() <= 80))
         && data.letterTitle is string && data.letterTitle.size() <= 160
         && data.letterBody is string && data.letterBody.size() <= 12000
         && data.letterFont in ['ibm_arabic', 'editorial_serif', 'system_display']
@@ -138,6 +184,8 @@ service cloud.firestore {
         && isValidMusicMap(data.music)
         && data.memories is list && data.memories.size() <= 12
         && (data.memories.size() == 0 || data.memories[0] is map)
+        && (!('effects' in data) || isValidEffectsMap(data.effects))
+        && (!('games' in data) || isValidGamesMap(data.games))
         && data.updatedAt is timestamp;
     }
 
@@ -148,6 +196,17 @@ service cloud.firestore {
         && data.viewedAt is timestamp && data.viewedAt == request.time;
     }
 
+    function isValidReport(data) {
+      return data.keys().hasAll(['greetingId', 'reason', 'details', 'status', 'createdAt'])
+        && data.keys().hasOnly(['greetingId', 'reason', 'details', 'status', 'reporterUid', 'createdAt'])
+        && data.greetingId is string && isValidSlugId(data.greetingId)
+        && data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 120
+        && data.details is string && data.details.size() <= 1000
+        && data.status in ['open', 'reviewed', 'resolved']
+        && (!('reporterUid' in data) || (data.reporterUid is string && data.reporterUid.size() <= 128))
+        && data.createdAt is timestamp;
+    }
+
     function isGreetingUnlocked(parentData) {
       return parentData.status == 'published'
         || (parentData.status == 'scheduled' && request.time >= parentData.unlockAt);
@@ -155,8 +214,8 @@ service cloud.firestore {
 
     // ===== /users/{userId} (Strict PII Owner Isolation) =====
     match /users/{userId} {
-      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
-      allow list: if false;
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
 
       allow create: if isVerifiedUser()
         && isValidId(userId)
@@ -182,16 +241,18 @@ service cloud.firestore {
       allow get: if isValidSlugId(greetingId) && (
         resource == null
         || existing().status in ['scheduled', 'published', 'expired']
-        || (isSignedIn() && existing().ownerId == request.auth.uid)
+        || (isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin()))
       );
 
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
 
       allow create: if isVerifiedUser()
         && isValidSlugId(greetingId)
         && isValidGreetingMeta(incoming(), greetingId)
         && incoming().ownerId == request.auth.uid
         && incoming().viewsCount == 0
+        && (!('interactionsCount' in incoming()) || incoming().interactionsCount == 0)
+        && (!('archived' in incoming()) || incoming().archived == false)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
@@ -206,9 +267,11 @@ service cloud.firestore {
             && existing().ownerId == request.auth.uid
             && incoming().updatedAt == request.time
             && incoming().viewsCount == existing().viewsCount
+            && incoming().get('interactionsCount', 0) == existing().get('interactionsCount', 0)
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'title', 'recipientName', 'templateId', 'status',
-              'openMode', 'unlockAt', 'timezone', 'updatedAt'
+              'title', 'recipientName', 'occasionId', 'customOccasion',
+              'archived', 'templateId', 'status', 'openMode',
+              'unlockAt', 'timezone', 'updatedAt'
             ])
           )
           || (
@@ -216,11 +279,17 @@ service cloud.firestore {
             && incoming().viewsCount == existing().viewsCount + 1
             && incoming().diff(existing()).affectedKeys().hasOnly(['viewsCount'])
           )
+          || (
+            isGreetingUnlocked(existing())
+            && incoming().interactionsCount == existing().get('interactionsCount', 0) + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['interactionsCount'])
+          )
         );
 
-      allow delete: if isVerifiedUser()
-        && isValidSlugId(greetingId)
-        && existing().ownerId == request.auth.uid;
+      allow delete: if isValidSlugId(greetingId) && (
+        (isVerifiedUser() && existing().ownerId == request.auth.uid)
+        || isAdmin()
+      );
 
       // ===== /greetings/{greetingId}/payload/content (Server-Time-Protected Content) =====
       match /payload/{docId} {
@@ -228,7 +297,10 @@ service cloud.firestore {
           && docId == 'content'
           && exists(/databases/$(database)/documents/greetings/$(greetingId))
           && (
-            (isSignedIn() && get(/databases/$(database)/documents/greetings/$(greetingId)).data.ownerId == request.auth.uid)
+            (isSignedIn() && (
+              get(/databases/$(database)/documents/greetings/$(greetingId)).data.ownerId == request.auth.uid
+              || isAdmin()
+            ))
             || isGreetingUnlocked(get(/databases/$(database)/documents/greetings/$(greetingId)).data)
           );
 
@@ -253,22 +325,29 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'senderName', 'recipientName', 'subtitle', 'coverImageUrl',
+            'coverStoragePath', 'occasionId', 'customOccasion',
             'letterTitle', 'letterBody', 'letterFont', 'letterSize',
-            'letterAlign', 'wishes', 'scenes', 'music', 'memories', 'updatedAt'
+            'letterAlign', 'wishes', 'scenes', 'music', 'memories',
+            'effects', 'games', 'updatedAt'
           ]);
 
-        allow delete: if isVerifiedUser()
+        allow delete: if docId == 'content'
           && isValidSlugId(greetingId)
-          && docId == 'content'
           && exists(/databases/$(database)/documents/greetings/$(greetingId))
-          && get(/databases/$(database)/documents/greetings/$(greetingId)).data.ownerId == request.auth.uid;
+          && (
+            (isVerifiedUser() && get(/databases/$(database)/documents/greetings/$(greetingId)).data.ownerId == request.auth.uid)
+            || isAdmin()
+          );
       }
 
       // ===== /greetings/{greetingId}/views/{viewId} (Visit Log) =====
       match /views/{viewId} {
         allow get, list: if isSignedIn()
           && exists(/databases/$(database)/documents/greetings/$(greetingId))
-          && get(/databases/$(database)/documents/greetings/$(greetingId)).data.ownerId == request.auth.uid;
+          && (
+            get(/databases/$(database)/documents/greetings/$(greetingId)).data.ownerId == request.auth.uid
+            || isAdmin()
+          );
 
         allow create: if isValidSlugId(greetingId)
           && isValidId(viewId)
@@ -278,6 +357,26 @@ service cloud.firestore {
 
         allow update, delete: if false;
       }
+    }
+
+    // ===== /reports/{reportId} (Admin-Only Moderation Queue) =====
+    match /reports/{reportId} {
+      allow get, list: if isAdmin();
+
+      allow create: if isValidId(reportId)
+        && isValidReport(incoming())
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && (!('reporterUid' in incoming()) || (isSignedIn() && incoming().reporterUid == request.auth.uid));
+
+      allow update: if isAdmin()
+        && isValidId(reportId)
+        && isValidReport(incoming())
+        && incoming().greetingId == existing().greetingId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'details']);
+
+      allow delete: if isAdmin();
     }
   }
 }

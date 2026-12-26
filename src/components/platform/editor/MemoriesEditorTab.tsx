@@ -12,6 +12,7 @@ import type { GreetingEditorDraft } from '../../../types/platform';
 interface MemoriesEditorTabProps {
   draft: GreetingEditorDraft;
   uploading: string | null;
+  uploadProgress?: number;
   storageError: string | null;
   onChange: (updater: (prev: GreetingEditorDraft) => GreetingEditorDraft) => void;
   onUploadImages: (files: File[]) => Promise<void>;
@@ -20,6 +21,7 @@ interface MemoriesEditorTabProps {
 export function MemoriesEditorTab({
   draft,
   uploading,
+  uploadProgress = 0,
   storageError,
   onChange,
   onUploadImages,
@@ -51,6 +53,7 @@ export function MemoriesEditorTab({
             title: 'ذكرى جديدة',
             caption: '',
             imageUrl: '',
+            storagePath: '',
             tone: tones[prev.memories.length % tones.length],
           },
         ],
@@ -64,13 +67,28 @@ export function MemoriesEditorTab({
         <div>
           <h2 className="text-xl font-semibold text-[#f7f5f0]">الصور والذكريات</h2>
           <p className="mt-1 text-xs font-light text-[#d5dce8]/65">
-            أضف صوراً متعددة (JPG / PNG / WebP حتى 4 ميجابايت)، ورتّبها أو أضف وصفاً شاعرياً لكل لحظة.
+            أضف صوراً متعددة (JPG / PNG / WebP حتى 5 ميجابايت)، تُضغط تلقائياً وتُحفظ في تخزين Supabase الخاص عبر روابط مؤقتة آمنة.
           </p>
         </div>
         <span className="tabular-nums rounded-full border border-white/12 bg-white/[0.04] px-3 py-1 text-xs text-[#d5dce8]/75">
           {draft.memories.length} / 12
         </span>
       </div>
+
+      {uploading === 'memory' && (
+        <div className="rounded-2xl border border-[#e5c57a]/30 bg-[#e5c57a]/10 p-3.5 text-xs">
+          <div className="mb-1.5 flex items-center justify-between text-[#f7e6b8]">
+            <span>جاري ضغط ورفع الصور بشكل آمن إلى Supabase...</span>
+            <span className="tabular-nums">{uploadProgress}%</span>
+          </div>
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-[#f4d78f] to-[#d9aa4d] transition-all duration-200"
+              style={{ width: `${Math.max(4, uploadProgress)}%` }}
+            />
+          </div>
+        </div>
+      )}
 
       {storageError && (
         <div
@@ -80,7 +98,7 @@ export function MemoriesEditorTab({
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-300" />
           <div className="space-y-1">
             <p className="font-semibold text-red-200">
-              فشل رفع الصورة إلى Firebase Storage
+              فشل رفع الصورة إلى Supabase Storage
             </p>
             <p className="font-light">{storageError}</p>
           </div>

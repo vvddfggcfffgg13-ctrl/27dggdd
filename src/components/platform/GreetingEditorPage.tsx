@@ -13,6 +13,7 @@ import {
   Layers,
   Music,
   Palette,
+  PartyPopper,
   Plus,
   RotateCcw,
   Save,
@@ -25,8 +26,8 @@ import {
 } from 'lucide-react';
 import type { SceneKey } from '../../config/PersonalizationConfig';
 import { useAuth } from '../../contexts/AuthContext';
+import { OCCASIONS, type OccasionId } from '../../data/occasions';
 import {
-  buildExperienceConfigFromDraft,
   createEmptyDraft,
   generateGreetingId,
   getGreetingMeta,
@@ -42,15 +43,17 @@ import {
 } from '../../lib/serverTime';
 import {
   ALL_SCENES_META,
+  DEFAULT_EFFECTS,
+  DEFAULT_GAMES,
   TEMPLATE_LIST,
   type GreetingEditorDraft,
   type GreetingMeta,
   type TemplateId,
 } from '../../types/platform';
-import { AppShell } from '../AppShell';
 import { ParticleEngine } from '../ParticleEngine';
 import { GlassButton } from '../ui/GlassButton';
 import { GlassCard } from '../ui/GlassCard';
+import { GiftOpeningExperience } from './GiftOpeningExperience';
 import { ShareModal } from './ShareModal';
 import { LetterEditorTab } from './editor/LetterEditorTab';
 import { MemoriesEditorTab } from './editor/MemoriesEditorTab';
@@ -63,6 +66,7 @@ import {
 interface GreetingEditorPageProps {
   editId?: string | null;
   initialTemplate?: TemplateId;
+  initialOccasion?: OccasionId;
   onBackHome: () => void;
   onOpenDashboard: () => void;
   onOpenAccount: () => void;
@@ -76,15 +80,17 @@ type EditorTab =
   | 'music'
   | 'memories'
   | 'scenes'
+  | 'games'
   | 'schedule';
 
 const TABS: { key: EditorTab; label: string; shortLabel: string; icon: typeof User }[] = [
-  { key: 'info', label: 'المعلومات الشخصية', shortLabel: 'المعلومات', icon: User },
+  { key: 'info', label: 'المناسبة والمعلومات', shortLabel: 'المعلومات', icon: User },
   { key: 'letter', label: 'الرسالة الأدبية', shortLabel: 'الرسالة', icon: Type },
-  { key: 'music', label: 'الموسيقى', shortLabel: 'الموسيقى', icon: Music },
+  { key: 'music', label: 'الموسيقى والغلاف', shortLabel: 'الموسيقى', icon: Music },
   { key: 'memories', label: 'الصور والذكريات', shortLabel: 'الصور', icon: ImageIcon },
-  { key: 'scenes', label: 'المشاهد والمؤثرات', shortLabel: 'المشاهد', icon: Layers },
-  { key: 'schedule', label: 'موعد فتح المعايدة', shortLabel: 'الموعد', icon: CalendarClock },
+  { key: 'scenes', label: 'القالب والمؤثرات', shortLabel: 'المشاهد', icon: Layers },
+  { key: 'games', label: 'الألعاب والمفاجآت', shortLabel: 'الألعاب', icon: PartyPopper },
+  { key: 'schedule', label: 'موعد فتح الهدية', shortLabel: 'الموعد', icon: CalendarClock },
 ];
 
 interface SavedLocalState {
@@ -96,6 +102,7 @@ interface SavedLocalState {
 export function GreetingEditorPage({
   editId,
   initialTemplate,
+  initialOccasion,
   onBackHome,
   onOpenDashboard,
   onOpenAccount,
@@ -111,19 +118,21 @@ export function GreetingEditorPage({
       if (raw && !editId) {
         const parsed = JSON.parse(raw) as SavedLocalState;
         if (parsed?.draft) {
+          const base = createEmptyDraft(initialTemplate || parsed.draft.templateId, initialOccasion || parsed.draft.occasionId);
           return {
-            ...createEmptyDraft(),
+            ...base,
             ...parsed.draft,
+            effects: { ...DEFAULT_EFFECTS, ...(parsed.draft.effects || {}) },
+            games: { ...DEFAULT_GAMES, ...(parsed.draft.games || {}) },
             ...(initialTemplate ? { templateId: initialTemplate } : {}),
+            ...(initialOccasion ? { occasionId: initialOccasion } : {}),
           };
         }
       }
     } catch {
       // ignore corrupted local cache
     }
-    const base = createEmptyDraft();
-    if (initialTemplate) base.templateId = initialTemplate;
-    return base;
+    return createEmptyDraft(initialTemplate, initialOccasion);
   });
 
   const [audioFileName, setAudioFileName] = useState<string>(() => {
@@ -144,6 +153,7 @@ export function GreetingEditorPage({
   const [loadingRecord, setLoadingRecord] = useState(Boolean(editId));
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState<string | null>(null);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [storageError, setStorageError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [publishedMeta, setPublishedMeta] = useState<GreetingMeta | null>(null);
@@ -207,7 +217,6 @@ export function GreetingEditorPage({
     return () => window.clearTimeout(timer);
   }, [draft, audioFileName, storageKey, loadingRecord]);
 
-  const liveConfig = useMemo(() => buildExperienceConfigFromDraft(draft), [draft]);
   const completion = useMemo(() => computeDraftCompletion(draft), [draft]);
 
   const formattedUnlockPreview = useMemo(() => {
@@ -292,7 +301,7 @@ export function GreetingEditorPage({
   const handleUploadAsset = async (
     file: File | undefined,
     kind: 'image' | 'audio',
-    onSuccess: (url: string, originalFileName: string) => void,
+    onSuccess: (url: string, storagePath: string, originalFileName: string) => void,
     tag: string
   ): Promise<boolean> => {
     if (!file) return false;
@@ -300,9 +309,15 @@ export function GreetingEditorPage({
     setNotice(null);
     if (!(await ensureSignedIn())) return false;
     setUploading(tag);
+    setUploadProgress(0);
     try {
-      const url = await uploadGreetingAsset(file, kind, tempIdRef.current);
-      onSuccess(url, file.name);
+      const uploaded = await uploadGreetingAsset(
+        file,
+        kind,
+        tempIdRef.current,
+        (pct) => setUploadProgress(pct)
+      );
+      onSuccess(uploaded.url, uploaded.storagePath, file.name);
       setNotice({
         type: 'ok',
         text: kind === 'audio' ? `تم رفع الملف الصوتي «${file.name}» بنجاح.` : `تم رفع الصورة «${file.name}» بنجاح.`,
@@ -310,12 +325,13 @@ export function GreetingEditorPage({
       return true;
     } catch (err) {
       const msg =
-        err instanceof Error ? err.message : 'تعذر رفع الملف إلى Firebase Storage.';
+        err instanceof Error ? err.message : 'تعذر رفع الملف إلى Supabase Storage.';
       setStorageError(msg);
       setNotice({ type: 'err', text: msg });
       return false;
     } finally {
       setUploading(null);
+      setUploadProgress(0);
     }
   };
 
@@ -369,9 +385,8 @@ export function GreetingEditorPage({
 
   if (mode === 'preview') {
     return (
-      <AppShell
-        customConfig={liveConfig}
-        templateId={draft.templateId}
+      <GiftOpeningExperience
+        draft={draft}
         topBanner={
           <div className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 sm:bottom-6 sm:left-auto sm:right-6 sm:translate-x-0">
             <button
@@ -636,12 +651,59 @@ export function GreetingEditorPage({
                       <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-300" />
                       <div className="space-y-1">
                         <p className="font-semibold text-red-200">
-                          فشل رفع صورة الغلاف إلى Firebase Storage
+                          فشل رفع صورة الغلاف إلى Supabase Storage
                         </p>
                         <p className="font-light">{storageError}</p>
                       </div>
                     </div>
                   )}
+
+                  {/* Occasion Picker (15 occasions + custom) */}
+                  <div className="space-y-2.5">
+                    <span className="block text-xs font-medium text-[#e5c57a]">
+                      نوع المناسبة
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      {OCCASIONS.map((occ) => {
+                        const active = draft.occasionId === occ.id;
+                        return (
+                          <button
+                            key={occ.id}
+                            type="button"
+                            onClick={() =>
+                              setDraft((prev) => ({
+                                ...prev,
+                                occasionId: occ.id,
+                                title:
+                                  prev.title.trim() === '' || prev.title.includes('2027')
+                                    ? occ.defaultTitleAr
+                                    : prev.title,
+                              }))
+                            }
+                            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs transition ${
+                              active
+                                ? 'border-[#e5c57a] bg-[#e5c57a]/18 text-[#fff4d8]'
+                                : 'border-white/12 bg-white/[0.03] text-[#d5dce8]/78 hover:border-white/25'
+                            }`}
+                          >
+                            <span>{occ.emoji}</span>
+                            <span>{occ.labelAr}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {draft.occasionId === 'custom' && (
+                      <input
+                        type="text"
+                        value={draft.customOccasion}
+                        onChange={(e) =>
+                          setDraft((prev) => ({ ...prev, customOccasion: e.target.value }))
+                        }
+                        placeholder="اكتب اسم مناسبتك الخاصة..."
+                        className="editor-input mt-2"
+                      />
+                    )}
+                  </div>
 
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <Field label="اسم الشخص المستهدف (المستلم)">
@@ -741,8 +803,8 @@ export function GreetingEditorPage({
                         void handleUploadAsset(
                           file,
                           'image',
-                          (url) =>
-                            setDraft((prev) => ({ ...prev, coverImageUrl: url })),
+                          (url, storagePath) =>
+                            setDraft((prev) => ({ ...prev, coverImageUrl: url, coverStoragePath: storagePath })),
                           'cover'
                         );
                       }}
@@ -760,19 +822,21 @@ export function GreetingEditorPage({
                   draft={draft}
                   audioFileName={audioFileName}
                   uploading={uploading}
+                  uploadProgress={uploadProgress}
                   storageError={storageError}
                   onChange={setDraft}
                   onUploadAudio={async (file) => {
                     await handleUploadAsset(
                       file,
                       'audio',
-                      (url, name) => {
+                      (url, storagePath, name) => {
                         setAudioFileName(name);
                         setDraft((prev) => ({
                           ...prev,
                           music: {
                             ...prev.music,
                             url,
+                            storagePath,
                             title:
                               prev.music.title === 'Midnight Reflection'
                                 ? name.replace(/\.[^.]+$/, '')
@@ -787,10 +851,10 @@ export function GreetingEditorPage({
                     await handleUploadAsset(
                       file,
                       'image',
-                      (url) =>
+                      (url, storagePath) =>
                         setDraft((prev) => ({
                           ...prev,
-                          music: { ...prev.music, coverUrl: url },
+                          music: { ...prev.music, coverUrl: url, coverStoragePath: storagePath },
                         })),
                       'musicCover'
                     );
@@ -799,7 +863,7 @@ export function GreetingEditorPage({
                     setAudioFileName('');
                     setDraft((prev) => ({
                       ...prev,
-                      music: { ...prev.music, url: '' },
+                      music: { ...prev.music, url: '', storagePath: '' },
                     }));
                   }}
                 />
@@ -809,6 +873,7 @@ export function GreetingEditorPage({
                 <MemoriesEditorTab
                   draft={draft}
                   uploading={uploading}
+                  uploadProgress={uploadProgress}
                   storageError={storageError}
                   onChange={setDraft}
                   onUploadImages={async (files) => {
@@ -817,7 +882,7 @@ export function GreetingEditorPage({
                       const ok = await handleUploadAsset(
                         file,
                         'image',
-                        (url, name) =>
+                        (url, storagePath, name) =>
                           setDraft((prev) => ({
                             ...prev,
                             memories: [
@@ -827,6 +892,7 @@ export function GreetingEditorPage({
                                 title: name.replace(/\.[^.]+$/, '').slice(0, 40) || 'لحظة جديدة',
                                 caption: '',
                                 imageUrl: url,
+                                storagePath,
                                 tone: 'gold' as const,
                               },
                             ].slice(0, 12),
@@ -879,10 +945,10 @@ export function GreetingEditorPage({
                               <div className="flex items-center justify-between">
                                 <span
                                   dir="ltr"
-                                  className="font-display-en text-[10px] tracking-[0.2em]"
+                                  className="font-display-en text-[10px] uppercase tracking-[0.14em]"
                                   style={{ color: tpl.textMuted }}
                                 >
-                                  2027
+                                  {tpl.layoutKind}
                                 </span>
                                 {selected && (
                                   <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#e5c57a] text-[#050811]">
@@ -900,6 +966,44 @@ export function GreetingEditorPage({
                             <p className="mt-2 px-1 text-[11px] font-light text-[#d5dce8]/72">
                               {tpl.description}
                             </p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Customizable Visual & Audio Effects Toggles */}
+                  <div className="space-y-3 border-t border-white/10 pt-5">
+                    <span className="block text-xs font-medium text-[#e5c57a]">
+                      تخصيص المؤثرات (يمكن إيقافها لتحسين الأداء)
+                    </span>
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                      {([
+                        ['giftBox3d', 'صندوق الهدية ثلاثي الأبعاد'],
+                        ['confetti', 'انفجار الكونفيتي'],
+                        ['fireworks', 'الألعاب النارية'],
+                        ['particles', 'الجزيئات والإضاءة'],
+                        ['musicEnabled', 'الموسيقى الافتتاحية'],
+                      ] as const).map(([key, label]) => {
+                        const enabled = draft.effects[key];
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() =>
+                              setDraft((prev) => ({
+                                ...prev,
+                                effects: { ...prev.effects, [key]: !prev.effects[key] },
+                              }))
+                            }
+                            className={`flex cursor-pointer items-center justify-between rounded-2xl border px-3.5 py-2.5 text-xs transition ${
+                              enabled
+                                ? 'border-[#e5c57a]/45 bg-[#e5c57a]/12 text-[#fff4d8]'
+                                : 'border-white/10 bg-white/[0.02] text-[#d5dce8]/55'
+                            }`}
+                          >
+                            <span>{label}</span>
+                            <span className={`h-2.5 w-2.5 rounded-full ${enabled ? 'bg-[#e5c57a]' : 'bg-white/20'}`} />
                           </button>
                         );
                       })}
@@ -987,6 +1091,85 @@ export function GreetingEditorPage({
                       </div>
                     )}
                   </div>
+                </div>
+              )}
+
+              {activeTab === 'games' && (
+                <div className="space-y-6 text-right">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-xl font-semibold text-[#f7f5f0]">
+                        الألعاب والمفاجآت التفاعلية
+                      </h2>
+                      <p className="mt-1 text-xs font-light text-[#d5dce8]/65">
+                        فعّل الألعاب لتمنح المستلم تجربة ممتعة: طبقات الهدية، عجلة الحظ، الرسالة السرية، بطاقات الذكريات، واختبار الأسئلة.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          games: { ...prev.games, enabled: !prev.games.enabled },
+                        }))
+                      }
+                      className={`cursor-pointer rounded-full border px-4 py-2 text-xs font-medium transition ${
+                        draft.games.enabled
+                          ? 'border-[#e5c57a] bg-[#e5c57a]/18 text-[#fff4d8]'
+                          : 'border-white/15 bg-white/[0.04] text-[#d5dce8]/65'
+                      }`}
+                    >
+                      {draft.games.enabled ? 'مفعّلة ✓' : 'متوقفة'}
+                    </button>
+                  </div>
+
+                  <Field label="الرسالة السرية (تظهر عند تمرير مؤشر الكشف)">
+                    <textarea
+                      rows={2}
+                      value={draft.games.secretMessage}
+                      onChange={(e) =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          games: { ...prev.games, secretMessage: e.target.value },
+                        }))
+                      }
+                      className="editor-input resize-none"
+                    />
+                  </Field>
+
+                  <Field label="طبقات صندوق المفاجأة (سطر لكل طبقة)">
+                    <textarea
+                      rows={3}
+                      value={draft.games.surpriseLayers.join('\n')}
+                      onChange={(e) =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          games: {
+                            ...prev.games,
+                            surpriseLayers: e.target.value.split('\n').slice(0, 6),
+                          },
+                        }))
+                      }
+                      className="editor-input resize-none"
+                    />
+                  </Field>
+
+                  <Field label="خيارات عجلة الحظ (سطر لكل مفاجأة)">
+                    <textarea
+                      rows={4}
+                      value={draft.games.wheelPrizes.join('\n')}
+                      onChange={(e) =>
+                        setDraft((prev) => ({
+                          ...prev,
+                          games: {
+                            ...prev.games,
+                            wheelPrizes: e.target.value.split('\n').slice(0, 10),
+                          },
+                        }))
+                      }
+                      className="editor-input resize-none"
+                    />
+                  </Field>
                 </div>
               )}
 

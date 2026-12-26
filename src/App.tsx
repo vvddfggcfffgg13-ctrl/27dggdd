@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AppShell } from './components/AppShell';
 import { AccountPage } from './components/platform/AccountPage';
+import { AdminPage } from './components/platform/AdminPage';
 import { AuthPage, type AuthMode } from './components/platform/AuthPage';
 import { DashboardPage } from './components/platform/DashboardPage';
 import { GreetingEditorPage } from './components/platform/GreetingEditorPage';
 import { PlatformHome } from './components/platform/PlatformHome';
 import { PublicGreetingView } from './components/platform/PublicGreetingView';
 import { AUTH_RETURN_URL_KEY, AuthProvider } from './contexts/AuthContext';
+import { PreferencesProvider } from './contexts/PreferencesContext';
+import type { OccasionId } from './data/occasions';
 import type { TemplateId } from './types/platform';
 
 type RouteState =
@@ -14,8 +17,9 @@ type RouteState =
   | { page: 'experience' }
   | { page: 'dashboard' }
   | { page: 'account' }
+  | { page: 'admin' }
   | { page: 'auth'; mode: AuthMode; returnTo?: RouteState; notice?: string }
-  | { page: 'create'; editId?: string | null; templateId?: TemplateId }
+  | { page: 'create'; editId?: string | null; templateId?: TemplateId; occasionId?: OccasionId }
   | { page: 'greeting'; id: string; preview?: boolean };
 
 function routeToUrl(r: RouteState): string {
@@ -26,6 +30,8 @@ function routeToUrl(r: RouteState): string {
       return '/dashboard';
     case 'account':
       return '/account';
+    case 'admin':
+      return '/admin';
     case 'auth':
       return r.mode === 'signup'
         ? '/signup'
@@ -55,6 +61,7 @@ function parseLocationFromPath(path: string, searchStr: string): RouteState {
   if (path === '/experience') return { page: 'experience' };
   if (path === '/dashboard') return { page: 'dashboard' };
   if (path === '/account') return { page: 'account' };
+  if (path === '/admin') return { page: 'admin' };
   if (path === '/login') return { page: 'auth', mode: 'login' };
   if (path === '/signup') return { page: 'auth', mode: 'signup' };
   if (path === '/forgot-password') return { page: 'auth', mode: 'forgot' };
@@ -122,6 +129,17 @@ function PlatformRouter() {
     );
   }
 
+  if (route.page === 'admin') {
+    return (
+      <AdminPage
+        onBackHome={() => navigate({ page: 'home' })}
+        onOpenLogin={() =>
+          navigate({ page: 'auth', mode: 'login', returnTo: { page: 'admin' } })
+        }
+      />
+    );
+  }
+
   if (route.page === 'auth') {
     const target = route.returnTo ?? readStoredReturnRoute() ?? { page: 'dashboard' };
     return (
@@ -165,6 +183,7 @@ function PlatformRouter() {
         onBackHome={() => navigate({ page: 'home' })}
         onOpenDashboard={() => navigate({ page: 'dashboard' })}
         onCreateNew={() => navigate({ page: 'create' })}
+        onOpenAdmin={() => navigate({ page: 'admin' })}
         onOpenLogin={() =>
           navigate({ page: 'auth', mode: 'login', returnTo: { page: 'account' } })
         }
@@ -193,6 +212,7 @@ function PlatformRouter() {
       <GreetingEditorPage
         editId={route.editId}
         initialTemplate={route.templateId}
+        initialOccasion={route.occasionId}
         onBackHome={() => navigate({ page: 'home' })}
         onOpenDashboard={() => navigate({ page: 'dashboard' })}
         onOpenAccount={() => navigate({ page: 'account' })}
@@ -204,6 +224,7 @@ function PlatformRouter() {
               page: 'create',
               editId: route.editId,
               templateId: route.templateId,
+              occasionId: route.occasionId,
             },
             notice:
               reason ||
@@ -229,10 +250,14 @@ function PlatformRouter() {
 
   return (
     <PlatformHome
-      onCreateNew={(templateId) => navigate({ page: 'create', templateId })}
+      onCreateNew={(templateId, occasionId) =>
+        navigate({ page: 'create', templateId, occasionId })
+      }
       onExploreDemo={() => navigate({ page: 'experience' })}
       onOpenDashboard={() => navigate({ page: 'dashboard' })}
       onOpenAccount={() => navigate({ page: 'account' })}
+      onEditGreeting={(id) => navigate({ page: 'create', editId: id })}
+      onOpenAdmin={() => navigate({ page: 'admin' })}
       onOpenLogin={() =>
         navigate({ page: 'auth', mode: 'login', returnTo: { page: 'dashboard' } })
       }
@@ -242,8 +267,10 @@ function PlatformRouter() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <PlatformRouter />
-    </AuthProvider>
+    <PreferencesProvider>
+      <AuthProvider>
+        <PlatformRouter />
+      </AuthProvider>
+    </PreferencesProvider>
   );
 }

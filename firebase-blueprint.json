@@ -17,13 +17,16 @@
     },
     "GreetingMeta": {
       "title": "GreetingMeta",
-      "description": "Publicly readable greeting schedule and theme metadata. Contains no secret letter body or private media.",
+      "description": "Publicly readable gift schedule, occasion, and theme metadata. Contains no secret letter body or private media.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "title": { "type": "string", "minLength": 1, "maxLength": 140 },
         "recipientName": { "type": "string", "maxLength": 100 },
+        "occasionId": { "type": "string", "maxLength": 40, "pattern": "^[a-z0-9_\\-]+$" },
+        "customOccasion": { "type": "string", "maxLength": 80 },
+        "archived": { "type": "boolean" },
         "templateId": {
           "type": "string",
           "enum": [
@@ -32,7 +35,11 @@
             "romantic_night",
             "aurora_dreams",
             "minimal_white",
-            "apple_liquid_glass"
+            "apple_liquid_glass",
+            "birthday_celebration",
+            "graduation_story",
+            "memory_album",
+            "interactive_gift_box"
           ]
         },
         "status": {
@@ -46,6 +53,7 @@
         "unlockAt": { "type": "string", "format": "date-time" },
         "timezone": { "type": "string", "maxLength": 64 },
         "viewsCount": { "type": "integer" },
+        "interactionsCount": { "type": "integer" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -66,7 +74,7 @@
     },
     "GreetingPayload": {
       "title": "GreetingPayload",
-      "description": "Protected greeting content unlocked strictly after parent unlockAt server timestamp (or for the owner preview).",
+      "description": "Protected gift content unlocked strictly after parent unlockAt server timestamp (or for the owner preview).",
       "type": "object",
       "properties": {
         "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -74,6 +82,9 @@
         "recipientName": { "type": "string", "maxLength": 100 },
         "subtitle": { "type": "string", "maxLength": 300 },
         "coverImageUrl": { "type": "string", "maxLength": 1000 },
+        "coverStoragePath": { "type": "string", "maxLength": 400 },
+        "occasionId": { "type": "string", "maxLength": 40 },
+        "customOccasion": { "type": "string", "maxLength": 80 },
         "letterTitle": { "type": "string", "maxLength": 160 },
         "letterBody": { "type": "string", "maxLength": 12000 },
         "letterFont": { "type": "string", "enum": ["ibm_arabic", "editorial_serif", "system_display"] },
@@ -83,6 +94,8 @@
         "scenes": { "type": "array" },
         "music": { "type": "object" },
         "memories": { "type": "array" },
+        "effects": { "type": "object" },
+        "games": { "type": "object" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
@@ -112,6 +125,20 @@
         "viewedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["greetingId", "viewedAt"]
+    },
+    "ContentReport": {
+      "title": "ContentReport",
+      "description": "User-submitted report for moderation. Readable and manageable strictly by admins.",
+      "type": "object",
+      "properties": {
+        "greetingId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reason": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "details": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["open", "reviewed", "resolved"] },
+        "reporterUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["greetingId", "reason", "details", "status", "createdAt"]
     }
   },
   "firestore": {
@@ -121,15 +148,19 @@
     },
     "/greetings/{greetingId}": {
       "schema": { "$ref": "#/entities/GreetingMeta" },
-      "description": "Publicly addressable greeting metadata and schedule gate."
+      "description": "Publicly addressable gift metadata and schedule gate."
     },
     "/greetings/{greetingId}/payload/content": {
       "schema": { "$ref": "#/entities/GreetingPayload" },
-      "description": "Protected secret greeting content gated by request.time >= parent.unlockAt."
+      "description": "Protected secret gift content gated by request.time >= parent.unlockAt."
     },
     "/greetings/{greetingId}/views/{viewId}": {
       "schema": { "$ref": "#/entities/GreetingView" },
-      "description": "Visit log entries readable only by greeting owner."
+      "description": "Visit log entries readable only by gift owner."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ContentReport" },
+      "description": "Moderation reports writable by visitors and readable/editable strictly by admin custom claim."
     }
   }
 }
