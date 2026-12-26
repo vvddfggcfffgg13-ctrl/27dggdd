@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { motion } from 'framer-motion';
 import type { PersonalizationSettings } from '../../config/PersonalizationConfig';
 import { GlassButton } from '../ui/GlassButton';
+import { EmojiText } from '../ui/UnifiedEmoji';
 
 interface FinalSceneProps {
   config: PersonalizationSettings;
@@ -64,13 +65,13 @@ export function FinalScene({ config, onReplay, onLaunchVolley }: FinalSceneProps
           className="flex flex-col items-center gap-1.5"
         >
           <p className="text-xl font-medium text-[#fff6e2] sm:text-2xl">
-            {config.final.greeting}
+            <EmojiText text={config.final.greeting} />
           </p>
           <p
             dir="ltr"
             className="font-editorial-en text-2xl italic text-[#e5c57a]/95 sm:text-[1.75rem]"
           >
-            {config.final.signature}
+            <EmojiText text={config.final.signature} />
           </p>
           {config.senderName.trim().length > 0 && (
             <p className="text-sm font-light text-[#d5dce8]/70">{config.senderName}</p>

@@ -10,6 +10,7 @@
     --silver: #cfd7e6;
     --warm-white: #f8f6f1;
     --blue-glow: #4d78c9;
+    --font-emoji: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
     --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
     --ease-apple: cubic-bezier(0.16, 1, 0.3, 1);
   }
@@ -21,8 +22,28 @@
     width: 100%;
     background-color: var(--midnight);
     color: var(--warm-white);
-    font-family: "IBM Plex Sans Arabic", -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+    font-family: "IBM Plex Sans Arabic", -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-emoji);
     overflow-x: hidden;
+  }
+
+  input,
+  textarea,
+  select,
+  button {
+    font-family: inherit;
+  }
+
+  .emoji-apple {
+    font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+    font-variant-emoji: emoji;
+  }
+
+  /* Unified Apple SF Symbols-inspired Lucide optical stroke weight */
+  .lucide {
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex-shrink: 0;
   }
 
   body {
@@ -32,15 +53,15 @@
   }
 
   .font-display-en {
-    font-family: "SF Pro Display", -apple-system, BlinkMacSystemFont, "Cormorant Garamond", Georgia, sans-serif;
+    font-family: "SF Pro Display", -apple-system, BlinkMacSystemFont, "Cormorant Garamond", Georgia, var(--font-emoji);
   }
 
   .font-editorial-en {
-    font-family: "Cormorant Garamond", "SF Pro Display", Georgia, serif;
+    font-family: "Cormorant Garamond", "SF Pro Display", Georgia, serif, var(--font-emoji);
   }
 
   .font-arabic {
-    font-family: "IBM Plex Sans Arabic", -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: "IBM Plex Sans Arabic", -apple-system, BlinkMacSystemFont, var(--font-emoji);
   }
 
   .tabular-nums {
@@ -548,4 +569,78 @@ html.theme-light .editor-input option {
   animation: boxFloat 5.2s ease-in-out infinite;
 }
 
+/* ===== Gold Headline Gradient (Dark & Light Safe) ===== */
+.text-gold-gradient {
+  background: linear-gradient(135deg, #fff5d6 0%, #eccb7d 45%, #d69e3e 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
 
+html.theme-light .text-gold-gradient {
+  background: linear-gradient(135deg, #7d5b18 0%, #b1842a 55%, #694b12 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* ===== Gift Tree Keyframes ===== */
+@keyframes ornamentTwinkle {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.16);
+  }
+}
+
+@keyframes gentleSnow {
+  0% {
+    transform: translate3d(0, -10vh, 0);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.75;
+  }
+  88% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate3d(18px, 105vh, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes giftPulseGlow {
+  0%, 100% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.92;
+    transform: scale(1.06);
+  }
+}
+
+.animate-twinkle {
+  animation: ornamentTwinkle 2.8s ease-in-out infinite;
+}
+
+.animate-snow {
+  animation: gentleSnow linear infinite;
+}
+
+.animate-tree-glow {
+  animation: giftPulseGlow 4.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-twinkle,
+  .animate-snow,
+  .animate-tree-glow,
+  .animate-gift-float {
+    animation: none !important;
+  }
+}

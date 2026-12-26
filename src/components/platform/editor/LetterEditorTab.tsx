@@ -14,6 +14,7 @@ import type {
   LetterFont,
   LetterSize,
 } from '../../../types/platform';
+import { EmojiText, UnifiedEmoji } from '../../ui/UnifiedEmoji';
 import { LITERARY_TEMPLATES } from './letterTemplates';
 
 interface LetterEditorTabProps {
@@ -248,7 +249,7 @@ export function LetterEditorTab({ draft, onChange }: LetterEditorTabProps) {
                     }
                     className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl text-sm transition-transform hover:scale-110 hover:bg-white/[0.07]"
                   >
-                    {emoji}
+                    <UnifiedEmoji emoji={emoji} className="text-base" />
                   </button>
                 ))}
               </div>
@@ -294,7 +295,7 @@ export function LetterEditorTab({ draft, onChange }: LetterEditorTabProps) {
               className={`max-h-[460px] flex-1 space-y-4 overflow-y-auto pl-1 font-light leading-[2.05] text-[#f7f5f0]/92 ${fontClass} ${sizeClass} ${alignClass}`}
             >
               {paragraphs.length > 0 ? (
-                paragraphs.map((p, idx) => <p key={idx}>{p}</p>)
+                paragraphs.map((p, idx) => <p key={idx}><EmojiText text={p} /></p>)
               ) : (
                 <p className="text-[#d5dce8]/45">
                   ابدأ بكتابة رسالتك لتظهر معاينتها هنا فوراً...

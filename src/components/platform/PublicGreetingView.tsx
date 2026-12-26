@@ -12,28 +12,35 @@ import {
 } from '../../lib/greetingsService';
 import { getTrustedNowMs, syncServerTime } from '../../lib/serverTime';
 import { resolveSignedMediaUrl } from '../../lib/supabaseMedia';
+import { isGiftTreeMeta, parseGiftTreeFromRecord, type GiftTreeDraft } from '../../types/giftTree';
 import type { GreetingEditorDraft, GreetingMeta, GreetingPayload } from '../../types/platform';
 import { ParticleEngine } from '../ParticleEngine';
 import { GlassButton } from '../ui/GlassButton';
 import { GlassCard } from '../ui/GlassCard';
 import { GiftOpeningExperience } from './GiftOpeningExperience';
+import { GiftTreeScene } from './GiftTreeScene';
 import { ScheduledWaitingScreen } from './ScheduledWaitingScreen';
 
 interface PublicGreetingViewProps {
   greetingId: string;
   forceOwnerPreview?: boolean;
   onBackHome: () => void;
+  onEditTree?: (id: string) => void;
+  onSendGiftToOwner?: (ownerName: string) => void;
 }
 
 export function PublicGreetingView({
   greetingId,
   forceOwnerPreview = false,
   onBackHome,
+  onEditTree,
+  onSendGiftToOwner,
 }: PublicGreetingViewProps) {
   const { user, authReady } = useAuth();
   const { t } = usePreferences();
   const [meta, setMeta] = useState<GreetingMeta | null>(null);
   const [resolvedDraft, setResolvedDraft] = useState<GreetingEditorDraft | null>(null);
+  const [resolvedTree, setResolvedTree] = useState<GiftTreeDraft | null>(null);
   const [state, setState] = useState<'loading' | 'not_found' | 'locked' | 'ready'>('loading');
 
   // Content report modal state
@@ -131,8 +138,37 @@ export function PublicGreetingView({
         return;
       }
 
-      const hydrated = await hydrateWithSignedMedia(loadedMeta, loadedPayload);
-      setResolvedDraft(hydrated);
+      if (isGiftTreeMeta(loadedMeta)) {
+        const tree = parseGiftTreeFromRecord(loadedMeta, loadedPayload);
+        const mediaTasks: Promise<void>[] = [];
+        if (tree.musicStoragePath) {
+          mediaTasks.push(
+            resolveSignedMediaUrl(tree.musicStoragePath, loadedMeta.id)
+              .then((url) => {
+                if (url) tree.musicUrl = url;
+              })
+              .catch(() => {})
+          );
+        }
+        tree.boxes.forEach((box, idx) => {
+          if (box.storagePath) {
+            mediaTasks.push(
+              resolveSignedMediaUrl(box.storagePath, loadedMeta.id)
+                .then((url) => {
+                  if (url) tree.boxes[idx] = { ...tree.boxes[idx], imageUrl: url };
+                })
+                .catch(() => {})
+            );
+          }
+        });
+        await Promise.all(mediaTasks);
+        setResolvedTree(tree);
+        setResolvedDraft(null);
+      } else {
+        const hydrated = await hydrateWithSignedMedia(loadedMeta, loadedPayload);
+        setResolvedDraft(hydrated);
+        setResolvedTree(null);
+      }
       setState('ready');
 
       if (!isOwner && !forceOwnerPreview) {
@@ -203,31 +239,47 @@ export function PublicGreetingView({
     );
   }
 
-  if (!resolvedDraft) return null;
+  if (!resolvedDraft && !resolvedTree) return null;
 
   const isOwner = Boolean(user && user.uid === meta.ownerId);
 
   return (
     <>
-      <GiftOpeningExperience
-        draft={resolvedDraft}
-        onInteraction={!isOwner && !forceOwnerPreview ? () => void recordGreetingInteraction(meta.id) : undefined}
-        onReport={!isOwner ? () => setShowReport(true) : undefined}
-        topBanner={
-          isOwner && forceOwnerPreview ? (
-            <div className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 sm:bottom-6 sm:left-auto sm:right-6 sm:translate-x-0">
-              <button
-                type="button"
-                onClick={onBackHome}
-                className="ios-glass-modal inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-[#e5c57a]/45 px-4 text-xs font-medium text-[#fff4d8]"
-              >
-                <ArrowRight className="h-3.5 w-3.5 text-[#e5c57a]" />
-                <span>{t('معاينة المالك · رجوع', 'Owner Preview · Back')}</span>
-              </button>
-            </div>
-          ) : undefined
-        }
-      />
+      {resolvedTree ? (
+        <GiftTreeScene
+          tree={resolvedTree}
+          treeId={meta.id}
+          isOwner={isOwner}
+          isPreview={forceOwnerPreview}
+          onBack={onBackHome}
+          onEditTree={isOwner && onEditTree ? () => onEditTree(meta.id) : undefined}
+          onInteraction={
+            !isOwner && !forceOwnerPreview ? () => void recordGreetingInteraction(meta.id) : undefined
+          }
+          onSendGiftToOwner={!isOwner && onSendGiftToOwner ? onSendGiftToOwner : undefined}
+          onReport={!isOwner ? () => setShowReport(true) : undefined}
+        />
+      ) : resolvedDraft ? (
+        <GiftOpeningExperience
+          draft={resolvedDraft}
+          onInteraction={!isOwner && !forceOwnerPreview ? () => void recordGreetingInteraction(meta.id) : undefined}
+          onReport={!isOwner ? () => setShowReport(true) : undefined}
+          topBanner={
+            isOwner && forceOwnerPreview ? (
+              <div className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 sm:bottom-6 sm:left-auto sm:right-6 sm:translate-x-0">
+                <button
+                  type="button"
+                  onClick={onBackHome}
+                  className="ios-glass-modal inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-[#e5c57a]/45 px-4 text-xs font-medium text-[#fff4d8]"
+                >
+                  <ArrowRight className="h-3.5 w-3.5 text-[#e5c57a]" />
+                  <span>{t('معاينة المالك · رجوع', 'Owner Preview · Back')}</span>
+                </button>
+              </div>
+            ) : undefined
+          }
+        />
+      ) : null}
 
       {showReport && (
         <div

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AppShell } from './components/AppShell';
+import { AboutPage } from './components/platform/AboutPage';
 import { AccountPage } from './components/platform/AccountPage';
 import { AdminPage } from './components/platform/AdminPage';
 import { AuthPage, type AuthMode } from './components/platform/AuthPage';
 import { DashboardPage } from './components/platform/DashboardPage';
+import { GiftTreeEditorPage } from './components/platform/GiftTreeEditorPage';
 import { GreetingEditorPage } from './components/platform/GreetingEditorPage';
 import { PlatformHome } from './components/platform/PlatformHome';
 import { PublicGreetingView } from './components/platform/PublicGreetingView';
@@ -14,16 +16,26 @@ import type { TemplateId } from './types/platform';
 
 type RouteState =
   | { page: 'home' }
+  | { page: 'about' }
   | { page: 'experience' }
   | { page: 'dashboard' }
   | { page: 'account' }
   | { page: 'admin' }
   | { page: 'auth'; mode: AuthMode; returnTo?: RouteState; notice?: string }
-  | { page: 'create'; editId?: string | null; templateId?: TemplateId; occasionId?: OccasionId }
+  | {
+      page: 'create';
+      editId?: string | null;
+      templateId?: TemplateId;
+      occasionId?: OccasionId;
+      recipientName?: string;
+    }
+  | { page: 'tree_editor'; editId?: string | null }
   | { page: 'greeting'; id: string; preview?: boolean };
 
 function routeToUrl(r: RouteState): string {
   switch (r.page) {
+    case 'about':
+      return '/about';
     case 'experience':
       return '/experience';
     case 'dashboard':
@@ -38,8 +50,15 @@ function routeToUrl(r: RouteState): string {
         : r.mode === 'forgot'
           ? '/forgot-password'
           : '/login';
-    case 'create':
-      return r.editId ? `/create?edit=${encodeURIComponent(r.editId)}` : '/create';
+    case 'create': {
+      const params = new URLSearchParams();
+      if (r.editId) params.set('edit', r.editId);
+      if (r.recipientName) params.set('to', r.recipientName);
+      const qs = params.toString();
+      return qs ? `/create?${qs}` : '/create';
+    }
+    case 'tree_editor':
+      return r.editId ? `/tree?edit=${encodeURIComponent(r.editId)}` : '/tree';
     case 'greeting':
       return r.preview ? `/g/${r.id}?preview=1` : `/g/${r.id}`;
     default:
@@ -50,7 +69,7 @@ function routeToUrl(r: RouteState): string {
 function parseLocationFromPath(path: string, searchStr: string): RouteState {
   const search = new URLSearchParams(searchStr);
 
-  const gMatch = path.match(/^\/g\/([a-zA-Z0-9_-]{3,64})\/?$/);
+  const gMatch = path.match(/^\/(?:g|tree)\/([a-zA-Z0-9_-]{3,64})\/?$/);
   if (gMatch) {
     return {
       page: 'greeting',
@@ -58,6 +77,10 @@ function parseLocationFromPath(path: string, searchStr: string): RouteState {
       preview: search.get('preview') === '1',
     };
   }
+  if (path === '/tree') {
+    return { page: 'tree_editor', editId: search.get('edit') };
+  }
+  if (path === '/about') return { page: 'about' };
   if (path === '/experience') return { page: 'experience' };
   if (path === '/dashboard') return { page: 'dashboard' };
   if (path === '/account') return { page: 'account' };
@@ -66,7 +89,11 @@ function parseLocationFromPath(path: string, searchStr: string): RouteState {
   if (path === '/signup') return { page: 'auth', mode: 'signup' };
   if (path === '/forgot-password') return { page: 'auth', mode: 'forgot' };
   if (path === '/create') {
-    return { page: 'create', editId: search.get('edit') };
+    return {
+      page: 'create',
+      editId: search.get('edit'),
+      recipientName: search.get('to') || undefined,
+    };
   }
   return { page: 'home' };
 }
@@ -177,6 +204,18 @@ function PlatformRouter() {
     );
   }
 
+  if (route.page === 'about') {
+    return (
+      <AboutPage
+        onBackHome={() => navigate({ page: 'home' })}
+        onCreateNew={() => navigate({ page: 'create' })}
+        onCreateTree={() => navigate({ page: 'tree_editor' })}
+        onOpenDashboard={() => navigate({ page: 'dashboard' })}
+        onOpenAccount={() => navigate({ page: 'account' })}
+      />
+    );
+  }
+
   if (route.page === 'account') {
     return (
       <AccountPage
@@ -184,6 +223,7 @@ function PlatformRouter() {
         onOpenDashboard={() => navigate({ page: 'dashboard' })}
         onCreateNew={() => navigate({ page: 'create' })}
         onOpenAdmin={() => navigate({ page: 'admin' })}
+        onOpenAbout={() => navigate({ page: 'about' })}
         onOpenLogin={() =>
           navigate({ page: 'auth', mode: 'login', returnTo: { page: 'account' } })
         }
@@ -196,12 +236,36 @@ function PlatformRouter() {
       <DashboardPage
         onBackHome={() => navigate({ page: 'home' })}
         onCreateNew={() => navigate({ page: 'create' })}
+        onCreateTree={() => navigate({ page: 'tree_editor' })}
         onOpenAccount={() => navigate({ page: 'account' })}
+        onOpenAbout={() => navigate({ page: 'about' })}
         onOpenLogin={() =>
           navigate({ page: 'auth', mode: 'login', returnTo: { page: 'dashboard' } })
         }
         onEditGreeting={(id) => navigate({ page: 'create', editId: id })}
+        onEditTree={(id) => navigate({ page: 'tree_editor', editId: id })}
         onPreviewGreeting={(id) => navigate({ page: 'greeting', id, preview: true })}
+        onOpenPublicLink={(id) => navigate({ page: 'greeting', id, preview: false })}
+      />
+    );
+  }
+
+  if (route.page === 'tree_editor') {
+    return (
+      <GiftTreeEditorPage
+        editId={route.editId}
+        onBackHome={() => navigate({ page: 'home' })}
+        onOpenDashboard={() => navigate({ page: 'dashboard' })}
+        onRequireAuth={(reason) =>
+          navigate({
+            page: 'auth',
+            mode: 'login',
+            returnTo: { page: 'tree_editor', editId: route.editId },
+            notice:
+              reason ||
+              'جميع تعديلات شجرة الهدايا محفوظة محلياً ولن تُفقد بعد تسجيل الدخول.',
+          })
+        }
         onOpenPublicLink={(id) => navigate({ page: 'greeting', id, preview: false })}
       />
     );
@@ -213,6 +277,7 @@ function PlatformRouter() {
         editId={route.editId}
         initialTemplate={route.templateId}
         initialOccasion={route.occasionId}
+        initialRecipient={route.recipientName}
         onBackHome={() => navigate({ page: 'home' })}
         onOpenDashboard={() => navigate({ page: 'dashboard' })}
         onOpenAccount={() => navigate({ page: 'account' })}
@@ -225,6 +290,7 @@ function PlatformRouter() {
               editId: route.editId,
               templateId: route.templateId,
               occasionId: route.occasionId,
+              recipientName: route.recipientName,
             },
             notice:
               reason ||
@@ -244,6 +310,10 @@ function PlatformRouter() {
         onBackHome={() =>
           route.preview ? navigate({ page: 'dashboard' }) : navigate({ page: 'home' })
         }
+        onEditTree={(id) => navigate({ page: 'tree_editor', editId: id })}
+        onSendGiftToOwner={(ownerName) =>
+          navigate({ page: 'create', recipientName: ownerName })
+        }
       />
     );
   }
@@ -253,10 +323,13 @@ function PlatformRouter() {
       onCreateNew={(templateId, occasionId) =>
         navigate({ page: 'create', templateId, occasionId })
       }
+      onCreateTree={() => navigate({ page: 'tree_editor' })}
       onExploreDemo={() => navigate({ page: 'experience' })}
       onOpenDashboard={() => navigate({ page: 'dashboard' })}
       onOpenAccount={() => navigate({ page: 'account' })}
+      onOpenAbout={() => navigate({ page: 'about' })}
       onEditGreeting={(id) => navigate({ page: 'create', editId: id })}
+      onEditTree={(id) => navigate({ page: 'tree_editor', editId: id })}
       onOpenAdmin={() => navigate({ page: 'admin' })}
       onOpenLogin={() =>
         navigate({ page: 'auth', mode: 'login', returnTo: { page: 'dashboard' } })

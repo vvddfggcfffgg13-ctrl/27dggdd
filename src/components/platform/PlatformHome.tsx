@@ -4,6 +4,7 @@ import {
   ArrowRight,
   CalendarDays,
   CheckCircle2,
+  Dices,
   Eye,
   Filter,
   Gift,
@@ -15,6 +16,8 @@ import {
   Search,
   Sparkles,
   Sun,
+  Timer,
+  Trees,
   User,
   Wand2,
 } from 'lucide-react';
@@ -28,6 +31,7 @@ import {
   type OccasionId,
 } from '../../data/occasions';
 import { listMyGreetings } from '../../lib/greetingsService';
+import { isGiftTreeMeta } from '../../types/giftTree';
 import {
   TEMPLATE_LIST,
   type GreetingMeta,
@@ -36,24 +40,33 @@ import {
 import { ParticleEngine } from '../ParticleEngine';
 import { GlassButton } from '../ui/GlassButton';
 import { GlassCard } from '../ui/GlassCard';
+import { UnifiedEmoji } from '../ui/UnifiedEmoji';
+import { MiniGiftTreeIllustration } from './GiftTreeScene';
+import { SiteFooter } from './SiteFooter';
 
 interface PlatformHomeProps {
   onCreateNew: (templateId?: TemplateId, occasionId?: OccasionId) => void;
+  onCreateTree?: () => void;
   onExploreDemo: () => void;
   onOpenDashboard: () => void;
   onOpenAccount: () => void;
+  onOpenAbout?: () => void;
   onOpenLogin: () => void;
   onEditGreeting?: (id: string) => void;
+  onEditTree?: (id: string) => void;
   onOpenAdmin?: () => void;
 }
 
 export function PlatformHome({
   onCreateNew,
+  onCreateTree,
   onExploreDemo,
   onOpenDashboard,
   onOpenAccount,
+  onOpenAbout,
   onOpenLogin,
   onEditGreeting,
+  onEditTree,
 }: PlatformHomeProps) {
   const { user, profile } = useAuth();
   const { lang, isArabic, theme, toggleLanguage, toggleTheme, t } = usePreferences();
@@ -194,7 +207,11 @@ export function PlatformHome({
         <section className="mx-auto max-w-3xl text-center">
           <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-[#e5c57a]/30 bg-[#e5c57a]/10 px-4 py-1.5 text-xs text-[#e5c57a]">
             <Sparkles className="h-3.5 w-3.5" />
-            <span>{t('منصة الهدايا الرقمية والمناسبات طوال العام', 'Year-Round Digital Gifts & Celebrations')}</span>
+            <span>
+              {user && displayName
+                ? t(`أهلاً بعودتك، ${displayName}`, `Welcome back, ${displayName}`)
+                : t('منصة الهدايا الرقمية والمناسبات طوال العام', 'Year-Round Digital Gifts & Celebrations')}
+            </span>
           </div>
 
           <h1 className="text-balance text-3xl font-bold leading-[1.22] tracking-tight sm:text-5xl lg:text-[54px]">
@@ -207,20 +224,121 @@ export function PlatformHome({
 
           <p className="mx-auto mt-5 max-w-xl text-sm font-light leading-relaxed opacity-75 sm:text-base">
             {t(
-              'أعياد الميلاد، التخرج، الحب، الأعياد، الامتنان، أو مفاجأة بلا مناسبة — صمّم صندوق هدية ثلاثي الأبعاد مع صور، موسيقى، ألعاب، ورابط خاص يفتح في الموعد الذي تحدده.',
-              'Birthdays, graduations, love, holidays, gratitude, or just because — build a 3D interactive gift with photos, music, mini-games, and a scheduled unlock link.'
+              'أعياد الميلاد، التخرج، الحب، الأعياد، الامتنان، أو مفاجأة بلا مناسبة — صمّم صندوق هدية ثلاثي الأبعاد أو شجرة هدايا تفاعلية مع صور وموسيقى وموعد فتح موثّق.',
+              'Birthdays, graduations, love, holidays, gratitude, or just because — build a 3D interactive gift or a personalized Gift Tree with photos, music, and scheduled unlock.'
             )}
           </p>
 
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
             <GlassButton variant="primary" size="lg" onClick={() => onCreateNew()}>
               <Plus className="h-4.5 w-4.5" />
-              <span>{t('أنشئ هدية جديدة', 'Create a Gift')}</span>
+              <span>{t('أنشئ لحظتك', 'Create a Moment')}</span>
             </GlassButton>
-            <GlassButton variant="secondary" size="lg" onClick={onExploreDemo}>
-              <Eye className="h-4.5 w-4.5" />
-              <span>{t('استكشف التجربة السينمائية', 'Preview Experience')}</span>
-            </GlassButton>
+            {onCreateTree && (
+              <GlassButton variant="secondary" size="lg" onClick={onCreateTree}>
+                <Trees className="h-4.5 w-4.5 text-[#e5c57a]" />
+                <span>{t('أنشئ شجرة هدايا', 'Create Gift Tree')}</span>
+              </GlassButton>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={onExploreDemo}
+            className="mt-4 inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium opacity-70 transition hover:text-[#e5c57a] hover:opacity-100"
+          >
+            <Eye className="h-3.5 w-3.5" />
+            <span>{t('استكشف التجربة السينمائية الحية', 'Preview the live cinematic experience')}</span>
+          </button>
+        </section>
+
+        {/* Interactive Gift Tree Spotlight */}
+        {onCreateTree && (
+          <section className="mt-14">
+            <GlassCard className="overflow-hidden p-6 sm:p-8">
+              <div className="grid grid-cols-1 items-center gap-8 md:grid-cols-[1fr_auto]">
+                <div className="space-y-4 text-center md:text-start">
+                  <div className="inline-flex items-center gap-1.5 rounded-full border border-[#e5c57a]/35 bg-[#e5c57a]/12 px-3 py-1 text-[11px] font-medium text-[#e5c57a]">
+                    <Trees className="h-3.5 w-3.5" />
+                    <span>{t('ميزة جديدة · تفاعلية بالكامل', 'New · Fully Interactive')}</span>
+                  </div>
+                  <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
+                    {t('شجرة الهدايا التفاعلية', 'Interactive Gift Tree')}
+                  </h2>
+                  <p className="max-w-xl text-sm font-light leading-relaxed opacity-78">
+                    {t(
+                      'صمّم شجرة فاخرة واختر إضاءتها وزينتها وخلفيتها، وأضف حتى 12 صندوق هدية ملوّن يحتوي كل منها على رسالة وصورة خاصة تُفتح بالكونفيتي والموسيقى.',
+                      'Style a luminous tree with custom ornaments and lighting, then arrange up to 12 gift boxes beneath it — each unwrapping with confetti, messages, photos, and optional music.'
+                    )}
+                  </p>
+                  <div className="flex flex-wrap items-center justify-center gap-3 pt-1 md:justify-start">
+                    <GlassButton variant="primary" size="md" onClick={onCreateTree}>
+                      <Trees className="h-4 w-4" />
+                      <span>{t('ابدأ شجرتك الآن', 'Build Your Tree')}</span>
+                    </GlassButton>
+                    <span className="text-xs opacity-60">
+                      {t('5 أنماط · 5 خلفيات · QR ومشاركة فورية', '5 Styles · 5 Backdrops · Instant QR Share')}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="relative mx-auto flex h-56 w-56 items-center justify-center rounded-[28px] border border-white/12 bg-[radial-gradient(circle_at_50%_28%,#1d2f5e_0%,#0a1228_58%,#050912_100%)] p-3 shadow-2xl">
+                  <MiniGiftTreeIllustration
+                    styleId="royal_pine"
+                    ornamentSetId="champagne_gold"
+                    className="h-48 w-auto drop-shadow-[0_12px_24px_rgba(0,0,0,0.45)]"
+                  />
+                </div>
+              </div>
+            </GlassCard>
+          </section>
+        )}
+
+        {/* Interactive Experiences Quick Strip */}
+        <section className="mt-10">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {[
+              {
+                icon: Trees,
+                title: t('شجرة الهدايا', 'Gift Tree'),
+                desc: t('حتى 12 صندوقاً تفاعلياً', 'Up to 12 interactive boxes'),
+                action: () => (onCreateTree ? onCreateTree() : onCreateNew()),
+              },
+              {
+                icon: Gift,
+                title: t('صندوق ثلاثي الأبعاد', '3D Gift Box'),
+                desc: t('فتح سينمائي ومؤثرات', 'Cinematic unwrapping'),
+                action: () => onCreateNew('midnight_luxury'),
+              },
+              {
+                icon: Dices,
+                title: t('ألعاب ومفاجآت', 'Mini-Games'),
+                desc: t('عجلة حظ وأسئلة ورسالة سرية', 'Spin wheel, quiz & secret note'),
+                action: () => onCreateNew('golden_celebration'),
+              },
+              {
+                icon: Timer,
+                title: t('فتح مجدول بالوقت', 'Scheduled Unlock'),
+                desc: t('عدّ تنازلي موثّق بالخادم', 'Server-verified countdown'),
+                action: () => onCreateNew(),
+              },
+            ].map((exp) => {
+              const Icon = exp.icon;
+              return (
+                <button
+                  key={exp.title}
+                  type="button"
+                  onClick={exp.action}
+                  className="ios-glass-subtle group flex cursor-pointer flex-col items-start gap-2 rounded-2xl p-4 text-start transition hover:-translate-y-0.5 hover:border-[#e5c57a]/45"
+                >
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#e5c57a]/14 text-[#e5c57a]">
+                    <Icon className="h-4.5 w-4.5" />
+                  </span>
+                  <span className="text-sm font-semibold">{exp.title}</span>
+                  <span className="text-[11px] opacity-65">{exp.desc}</span>
+                </button>
+              );
+            })}
           </div>
         </section>
 
@@ -296,7 +414,7 @@ export function PlatformHome({
                 className="ios-glass group flex cursor-pointer flex-col items-start rounded-[24px] p-5 text-start transition-transform hover:-translate-y-1"
               >
                 <div className="flex w-full items-center justify-between">
-                  <span className="text-2xl">{occ.emoji}</span>
+                  <UnifiedEmoji emoji={occ.emoji} className="text-2xl" />
                   <span className="rounded-full border border-[#e5c57a]/30 bg-[#e5c57a]/10 px-2.5 py-0.5 text-[11px] font-medium text-[#e5c57a]">
                     {occ.daysUntil === 0
                       ? t('اليوم!', 'Today!')
@@ -331,7 +449,7 @@ export function PlatformHome({
                 onClick={() => onCreateNew(occ.recommendedTemplateId, occ.id)}
                 className="ios-glass-subtle inline-flex cursor-pointer items-center gap-2 rounded-full px-4 py-2 text-xs font-medium transition hover:border-[#e5c57a]/45"
               >
-                <span>{occ.emoji}</span>
+                <UnifiedEmoji emoji={occ.emoji} className="text-sm" />
                 <span>{isArabic ? occ.labelAr : occ.labelEn}</span>
               </button>
             ))}
@@ -356,20 +474,50 @@ export function PlatformHome({
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
               {myGifts.map((gift) => {
                 const occ = getOccasionById(gift.occasionId);
+                const isTree = isGiftTreeMeta(gift);
                 return (
                   <button
                     key={gift.id}
                     type="button"
-                    onClick={() => (onEditGreeting ? onEditGreeting(gift.id) : onOpenDashboard())}
+                    onClick={() =>
+                      isTree && onEditTree
+                        ? onEditTree(gift.id)
+                        : onEditGreeting
+                          ? onEditGreeting(gift.id)
+                          : onOpenDashboard()
+                    }
                     className="ios-glass flex cursor-pointer flex-col items-start rounded-[22px] p-4 text-start transition hover:border-[#e5c57a]/40"
                   >
                     <div className="flex w-full items-center justify-between text-xs opacity-65">
-                      <span>{occ?.emoji || '🎁'} {isArabic ? occ?.labelAr : occ?.labelEn}</span>
-                      <span>{gift.viewsCount} 👁</span>
+                      <span className="inline-flex items-center gap-1">
+                        {isTree ? (
+                          <>
+                            <Trees className="h-3.5 w-3.5 text-[#e5c57a]" />
+                            <span>{t('شجرة هدايا', 'Gift Tree')}</span>
+                          </>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5">
+                            {occ?.emoji ? (
+                              <UnifiedEmoji emoji={occ.emoji} className="text-sm" />
+                            ) : (
+                              <Gift className="h-3.5 w-3.5 text-[#e5c57a]" />
+                            )}
+                            <span>{isArabic ? occ?.labelAr : occ?.labelEn}</span>
+                          </span>
+                        )}
+                      </span>
+                      <span className="inline-flex items-center gap-1 tabular-nums">
+                        <Eye className="h-3 w-3" />
+                        {gift.viewsCount}
+                      </span>
                     </div>
                     <h3 className="mt-2 line-clamp-1 text-sm font-semibold">{gift.title}</h3>
                     <p className="mt-0.5 text-xs opacity-60">
-                      {gift.recipientName ? t(`إلى: ${gift.recipientName}`, `To: ${gift.recipientName}`) : gift.status}
+                      {gift.recipientName
+                        ? isTree
+                          ? t(`باسم: ${gift.recipientName}`, `For: ${gift.recipientName}`)
+                          : t(`إلى: ${gift.recipientName}`, `To: ${gift.recipientName}`)
+                        : gift.status}
                     </p>
                   </button>
                 );
@@ -511,7 +659,7 @@ export function PlatformHome({
             {DISCOVER_IDEAS.map((idea) => (
               <GlassCard key={idea.id} className="flex flex-col justify-between p-5">
                 <div>
-                  <span className="text-2xl">{idea.emoji}</span>
+                  <UnifiedEmoji emoji={idea.emoji} className="text-2xl" />
                   <h3 className="mt-3 text-base font-semibold">
                     {isArabic ? idea.titleAr : idea.titleEn}
                   </h3>
@@ -583,27 +731,13 @@ export function PlatformHome({
         </section>
       </main>
 
-      {/* Footer */}
-      <footer className="relative z-10 border-t border-white/[0.08] py-8">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 text-xs opacity-70 sm:flex-row sm:px-6">
-          <div>
-            <span className="font-display-en font-semibold tracking-[0.22em]">MOMENTS</span>
-            <span className="mx-2 opacity-40">·</span>
-            <span>{t('كل لحظة تستحق ما يميزها.', 'Every Moment Deserves Something Special.')}</span>
-          </div>
-          <div className="flex items-center gap-4">
-            <button type="button" onClick={() => onCreateNew()} className="cursor-pointer hover:text-[#e5c57a]">
-              {t('إنشاء هدية', 'Create')}
-            </button>
-            <button type="button" onClick={onOpenDashboard} className="cursor-pointer hover:text-[#e5c57a]">
-              {t('لحظاتي', 'My Moments')}
-            </button>
-            <button type="button" onClick={onOpenAccount} className="cursor-pointer hover:text-[#e5c57a]">
-              {t('الحساب', 'Account')}
-            </button>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter
+        onCreateNew={() => onCreateNew()}
+        onCreateTree={onCreateTree}
+        onOpenDashboard={onOpenDashboard}
+        onOpenAccount={onOpenAccount}
+        onOpenAbout={onOpenAbout}
+      />
     </div>
   );
 }

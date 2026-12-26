@@ -12,6 +12,7 @@ import {
 } from '../../types/platform';
 import { buildExperienceConfigFromDraft } from '../../lib/greetingsService';
 import { AppShell } from '../AppShell';
+import { UnifiedEmoji } from '../ui/UnifiedEmoji';
 import { ConfettiCanvas } from './ConfettiCanvas';
 import { InteractiveGamesHub } from './InteractiveGamesHub';
 
@@ -90,7 +91,11 @@ export function GiftOpeningExperience({
                 color: preset.accent,
               }}
             >
-              <span>{occasion?.emoji || '🎁'}</span>
+              {occasion?.emoji ? (
+                <UnifiedEmoji emoji={occasion.emoji} className="text-sm" />
+              ) : (
+                <Gift className="h-3.5 w-3.5" />
+              )}
               <span>
                 {draft.customOccasion || (isArabic ? occasion?.labelAr : occasion?.labelEn) || t('هدية خاصة', 'Special Gift')}
               </span>

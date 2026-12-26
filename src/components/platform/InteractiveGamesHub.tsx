@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   Eye,
   Gift,
+  Heart,
   HelpCircle,
   Image as ImageIcon,
   Layers,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react';
 import { usePreferences } from '../../contexts/PreferencesContext';
 import type { GamesConfig, MemoryDraft } from '../../types/platform';
+import { EmojiText } from '../ui/UnifiedEmoji';
 
 interface InteractiveGamesHubProps {
   games: GamesConfig;
@@ -366,9 +368,10 @@ export function InteractiveGamesHub({
                 onInteraction?.();
                 onTriggerSurprise();
               }}
-              className="ios-glass-subtle shrink-0 cursor-pointer rounded-full px-4 py-2 text-xs font-medium"
+              className="ios-glass-subtle inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-4 py-2 text-xs font-medium"
             >
-              {secretRevealed ? t('مكشوفة ✨', 'Revealed ✨') : t('اكشف الآن', 'Reveal All')}
+              {secretRevealed && <Sparkles className="h-3.5 w-3.5 text-[#e5c57a]" />}
+              <span>{secretRevealed ? t('مكشوفة', 'Revealed') : t('اكشف الآن', 'Reveal All')}</span>
             </button>
           </div>
         </div>
@@ -400,7 +403,7 @@ export function InteractiveGamesHub({
                         loading="lazy"
                       />
                     ) : (
-                      <span className="line-clamp-2">{card.label}</span>
+                      <span className="line-clamp-2"><EmojiText text={card.label} /></span>
                     )
                   ) : (
                     <Sparkles className="h-5 w-5 opacity-45" />
@@ -411,7 +414,10 @@ export function InteractiveGamesHub({
           </div>
           {matched.length === cardPairs.length / 2 && (
             <div className="flex items-center justify-between rounded-2xl border border-emerald-400/35 bg-emerald-500/12 px-4 py-3 text-xs font-medium text-emerald-200">
-              <span>{t('أحسنت! طابقت جميع بطاقات الذكريات 🎉', 'Amazing! All memory pairs matched!')}</span>
+              <span className="inline-flex items-center gap-1.5">
+                <PartyPopper className="h-4 w-4 shrink-0" />
+                <span>{t('أحسنت! طابقت جميع بطاقات الذكريات', 'Amazing! All memory pairs matched!')}</span>
+              </span>
               <button
                 type="button"
                 onClick={() => {
@@ -439,8 +445,9 @@ export function InteractiveGamesHub({
               <p className="text-lg font-semibold">
                 {t('نتيجتك:', 'Your Score:')} {score} / {questions.length}
               </p>
-              <p className="mt-1 text-xs opacity-75">
-                {t('كل إجابة هنا تصنع ابتسامة جميلة 🤍', 'Every answer brings a smile.')}
+              <p className="mt-1 inline-flex items-center gap-1.5 text-xs opacity-75">
+                <Heart className="h-3.5 w-3.5 text-[#e5c57a]" />
+                <span>{t('كل إجابة هنا تصنع ابتسامة جميلة', 'Every answer brings a smile.')}</span>
               </p>
               <button
                 type="button"

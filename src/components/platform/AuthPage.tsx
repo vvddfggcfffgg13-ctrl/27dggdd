@@ -610,6 +610,13 @@ export function AuthPage({
             </motion.div>
           </AnimatePresence>
         </GlassCard>
+
+        <div className="mt-6 flex flex-col items-center gap-1 text-center text-[11px] opacity-65">
+          <p dir="ltr">© 2026 MOMENTS. All Rights Reserved.</p>
+          <p>
+            Designed &amp; Developed by <span className="font-semibold text-[#e5c57a]">Mustafa Nazim</span> — مصطفى ناظم
+          </p>
+        </div>
       </motion.div>
     </div>
   );

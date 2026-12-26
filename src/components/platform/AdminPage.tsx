@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   Activity,
   ArrowRight,
+  CheckCircle2,
   Flag,
   Layers,
   Lock,
@@ -22,6 +23,8 @@ import { TEMPLATE_LIST } from '../../types/platform';
 import { ParticleEngine } from '../ParticleEngine';
 import { GlassButton } from '../ui/GlassButton';
 import { GlassCard } from '../ui/GlassCard';
+import { UnifiedEmoji } from '../ui/UnifiedEmoji';
+import { SiteFooter } from './SiteFooter';
 
 interface AdminPageProps {
   onBackHome: () => void;
@@ -234,7 +237,7 @@ export function AdminPage({ onBackHome, onOpenLogin }: AdminPageProps) {
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             {OCCASIONS.map((occ) => (
               <GlassCard key={occ.id} className="p-4 text-center">
-                <span className="text-2xl">{occ.emoji}</span>
+                <UnifiedEmoji emoji={occ.emoji} className="text-2xl" />
                 <p className="mt-1.5 text-xs font-medium">{isArabic ? occ.labelAr : occ.labelEn}</p>
               </GlassCard>
             ))}
@@ -261,9 +264,10 @@ export function AdminPage({ onBackHome, onOpenLogin }: AdminPageProps) {
               </button>
             </div>
             {reports.length === 0 ? (
-              <p className="py-8 text-center text-xs opacity-60">
-                {t('لا توجد بلاغات حالياً ✨', 'No reports in queue.')}
-              </p>
+              <div className="flex flex-col items-center gap-2 py-8 text-center text-xs opacity-65">
+                <CheckCircle2 className="h-6 w-6 text-emerald-400" />
+                <p>{t('لا توجد بلاغات حالياً.', 'No reports in queue.')}</p>
+              </div>
             ) : (
               <div className="space-y-3">
                 {reports.map((rep) => (
@@ -312,6 +316,7 @@ export function AdminPage({ onBackHome, onOpenLogin }: AdminPageProps) {
           </GlassCard>
         )}
       </main>
+      <SiteFooter compact />
     </div>
   );
 }

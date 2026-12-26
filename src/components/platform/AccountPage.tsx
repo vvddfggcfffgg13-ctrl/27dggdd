@@ -22,6 +22,7 @@ import type { GreetingMeta } from '../../types/platform';
 import { ParticleEngine } from '../ParticleEngine';
 import { GlassButton } from '../ui/GlassButton';
 import { GlassCard } from '../ui/GlassCard';
+import { SiteFooter } from './SiteFooter';
 
 interface AccountPageProps {
   onBackHome: () => void;
@@ -29,6 +30,7 @@ interface AccountPageProps {
   onCreateNew: () => void;
   onOpenLogin: () => void;
   onOpenAdmin?: () => void;
+  onOpenAbout?: () => void;
 }
 
 export function AccountPage({
@@ -37,6 +39,7 @@ export function AccountPage({
   onCreateNew,
   onOpenLogin,
   onOpenAdmin,
+  onOpenAbout,
 }: AccountPageProps) {
   const { user, profile, authReady, resendVerificationEmail, refreshUser, signOut } = useAuth();
   const { t } = usePreferences();
@@ -91,7 +94,7 @@ export function AccountPage({
         });
       }
       await refreshUser();
-      setMsg({ type: 'ok', text: t('تم تحديث بيانات حسابك بنجاح ✨', 'Profile updated successfully.') });
+      setMsg({ type: 'ok', text: t('تم تحديث بيانات حسابك بنجاح.', 'Profile updated successfully.') });
     } catch {
       setMsg({ type: 'err', text: t('تعذر حفظ التعديلات على الحساب.', 'Could not save profile changes.') });
     } finally {
@@ -118,7 +121,7 @@ export function AccountPage({
     setBusy(false);
     setMsg(
       refreshed?.emailVerified
-        ? { type: 'ok', text: t('تم التحقق من بريدك الإلكتروني بنجاح ✨', 'Email verified successfully.') }
+        ? { type: 'ok', text: t('تم التحقق من بريدك الإلكتروني بنجاح.', 'Email verified successfully.') }
         : { type: 'err', text: t('لم يتم تأكيد البريد بعد. اضغط الرابط المرسل إلى بريدك ثم أعد المحاولة.', 'Email is not verified yet.') }
     );
   };
@@ -344,6 +347,8 @@ export function AccountPage({
           </div>
         )}
       </main>
+
+      <SiteFooter compact onOpenAbout={onOpenAbout} />
     </div>
   );
 }

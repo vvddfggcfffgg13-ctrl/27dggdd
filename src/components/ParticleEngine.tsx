@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { UnifiedEmoji } from './ui/UnifiedEmoji';
 
 interface ParticleEngineProps {
   parallax: { x: number; y: number };
@@ -323,7 +324,7 @@ export function ParticleEngine({
                 animationDuration: `${7.2 + (idx % 3) * 1.6}s`,
               }}
             >
-              {emoji}
+              <UnifiedEmoji emoji={emoji} />
             </span>
           ))}
         </div>

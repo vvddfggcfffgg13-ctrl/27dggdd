@@ -53,8 +53,10 @@ import {
 import { ParticleEngine } from '../ParticleEngine';
 import { GlassButton } from '../ui/GlassButton';
 import { GlassCard } from '../ui/GlassCard';
+import { UnifiedEmoji } from '../ui/UnifiedEmoji';
 import { GiftOpeningExperience } from './GiftOpeningExperience';
 import { ShareModal } from './ShareModal';
+import { SiteFooter } from './SiteFooter';
 import { LetterEditorTab } from './editor/LetterEditorTab';
 import { MemoriesEditorTab } from './editor/MemoriesEditorTab';
 import { MusicEditorTab } from './editor/MusicEditorTab';
@@ -67,6 +69,7 @@ interface GreetingEditorPageProps {
   editId?: string | null;
   initialTemplate?: TemplateId;
   initialOccasion?: OccasionId;
+  initialRecipient?: string;
   onBackHome: () => void;
   onOpenDashboard: () => void;
   onOpenAccount: () => void;
@@ -103,6 +106,7 @@ export function GreetingEditorPage({
   editId,
   initialTemplate,
   initialOccasion,
+  initialRecipient,
   onBackHome,
   onOpenDashboard,
   onOpenAccount,
@@ -126,13 +130,18 @@ export function GreetingEditorPage({
             games: { ...DEFAULT_GAMES, ...(parsed.draft.games || {}) },
             ...(initialTemplate ? { templateId: initialTemplate } : {}),
             ...(initialOccasion ? { occasionId: initialOccasion } : {}),
+            ...(initialRecipient ? { recipientName: initialRecipient.slice(0, 100) } : {}),
           };
         }
       }
     } catch {
       // ignore corrupted local cache
     }
-    return createEmptyDraft(initialTemplate, initialOccasion);
+    const base = createEmptyDraft(initialTemplate, initialOccasion);
+    if (initialRecipient) {
+      base.recipientName = initialRecipient.slice(0, 100);
+    }
+    return base;
   });
 
   const [audioFileName, setAudioFileName] = useState<string>(() => {
@@ -280,7 +289,7 @@ export function GreetingEditorPage({
       setNotice({
         type: 'ok',
         text: publish
-          ? 'تم نشر المعايدة وحفظها في قاعدة البيانات بنجاح ✨'
+          ? 'تم نشر المعايدة وحفظها في قاعدة البيانات بنجاح.'
           : 'تم حفظ المسودة في حسابك بنجاح.',
       });
       if (publish) {
@@ -508,7 +517,7 @@ export function GreetingEditorPage({
                 </p>
                 <p className="text-[11px] font-light text-[#d5dce8]/60">
                   {completion.percent === 100
-                    ? 'معايدتك مكتملة وجاهزة للمعاينة والنشر ✨'
+                    ? 'معايدتك مكتملة وجاهزة للمعاينة والنشر.'
                     : 'تُحفظ تعديلاتك تلقائياً محلياً أثناء التنقل بين التبويبات.'}
                 </p>
               </div>
@@ -686,7 +695,7 @@ export function GreetingEditorPage({
                                 : 'border-white/12 bg-white/[0.03] text-[#d5dce8]/78 hover:border-white/25'
                             }`}
                           >
-                            <span>{occ.emoji}</span>
+                            <UnifiedEmoji emoji={occ.emoji} className="text-sm" />
                             <span>{occ.labelAr}</span>
                           </button>
                         );
@@ -1339,6 +1348,9 @@ export function GreetingEditorPage({
         onClose={() => setPublishedMeta(null)}
         onOpenGreeting={onOpenPublicLink}
       />
+      <div className="pb-20 sm:pb-0">
+        <SiteFooter compact />
+      </div>
     </div>
   );
 }

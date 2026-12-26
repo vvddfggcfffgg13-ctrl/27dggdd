@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import type { PersonalizationSettings } from '../../config/PersonalizationConfig';
 import { GlassButton } from '../ui/GlassButton';
+import { EmojiText } from '../ui/UnifiedEmoji';
 
 interface IntroSceneProps {
   config: PersonalizationSettings;
@@ -153,7 +154,7 @@ export function IntroScene({ config, onRevealChange, onStart }: IntroSceneProps)
                 onClick={handleDiscover}
                 className="min-w-[224px]"
               >
-                {config.intro.cta}
+                <EmojiText text={config.intro.cta} />
               </GlassButton>
             </motion.div>
           </motion.div>

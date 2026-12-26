@@ -78,8 +78,9 @@ export function ShareModal({
               <X className="h-4 w-4" />
             </button>
 
-            <h3 className="text-xl font-semibold text-[#f7f5f0]">
-              {t('رابط هديتك جاهز ✨', 'Your Gift Link is Ready ✨')}
+            <h3 className="inline-flex items-center justify-center gap-2 text-xl font-semibold text-[#f7f5f0]">
+              <Sparkles className="h-4.5 w-4.5 text-[#e5c57a]" />
+              <span>{t('رابط هديتك جاهز', 'Your Gift Link is Ready')}</span>
             </h3>
 
             {/* Social Share Preview Card */}

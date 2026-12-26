@@ -4,6 +4,7 @@ import { ArrowLeft, Eye, MailOpen, RotateCcw } from 'lucide-react';
 import type { PersonalizationSettings } from '../../config/PersonalizationConfig';
 import { GlassButton } from '../ui/GlassButton';
 import { GlassCard } from '../ui/GlassCard';
+import { EmojiText, UnifiedEmoji } from '../ui/UnifiedEmoji';
 
 interface LetterSceneProps {
   config: PersonalizationSettings;
@@ -193,7 +194,7 @@ export function LetterScene({ config, onNext }: LetterSceneProps) {
                   className="absolute left-1/2 top-[48%] z-30 flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-[#f2dca2]/65 bg-[radial-gradient(circle_at_30%_30%,rgba(255,246,216,0.45),rgba(196,154,68,0.4)_55%,rgba(10,22,48,0.78))] shadow-[0_8px_24px_rgba(0,0,0,0.55),0_0_20px_rgba(229,197,122,0.35)] backdrop-blur-xl"
                 >
                   <span className="text-lg" aria-hidden="true">
-                    🤍
+                    <UnifiedEmoji emoji="🤍" />
                   </span>
                 </motion.div>
               </div>
@@ -207,7 +208,7 @@ export function LetterScene({ config, onNext }: LetterSceneProps) {
                 disabled={stage === 'opening'}
               >
                 <MailOpen className="h-4 w-4 text-[#e5c57a]" />
-                <span>{config.letter.openCta}</span>
+                <span><EmojiText text={config.letter.openCta} /></span>
               </GlassButton>
             </div>
           </motion.div>
@@ -267,7 +268,7 @@ export function LetterScene({ config, onNext }: LetterSceneProps) {
                         {fullP}
                       </p>
                       <p className="absolute inset-0">
-                        <span>{vis.text}</span>
+                        <span><EmojiText text={vis.text} /></span>
                         {vis.active && (
                           <span
                             aria-hidden="true"
@@ -289,7 +290,7 @@ export function LetterScene({ config, onNext }: LetterSceneProps) {
                       animate={{ opacity: 1, y: 0 }}
                       className="text-base font-medium text-[#fff4d8] sm:text-lg"
                     >
-                      {config.letter.closing}
+                      <EmojiText text={config.letter.closing} />
                     </motion.p>
                   )}
                 </div>

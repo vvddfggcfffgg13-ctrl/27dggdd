@@ -9,6 +9,7 @@ import {
 } from '../../lib/serverTime';
 import { FireworksEngine } from '../FireworksEngine';
 import { ParticleEngine } from '../ParticleEngine';
+import { EmojiText } from '../ui/UnifiedEmoji';
 
 interface ScheduledWaitingScreenProps {
   title: string;
@@ -167,7 +168,7 @@ export function ScheduledWaitingScreen({
           className="mt-9 space-y-2.5 text-center"
         >
           <p className="text-[clamp(1rem,2.2vw,1.2rem)] font-light text-[#f7f5f0]/82">
-            «سيُفتح هذا العالم في موعده... انتظر قليلاً. 🤍»
+            <EmojiText text="«سيُفتح هذا العالم في موعده... انتظر قليلاً. 🤍»" />
           </p>
           <p className="inline-flex items-center gap-1.5 text-xs text-[#d5dce8]/55">
             <Clock className="h-3.5 w-3.5 text-[#e5c57a]/75" />

@@ -4,6 +4,7 @@ import { ArrowLeft } from 'lucide-react';
 import type { PersonalizationSettings } from '../../config/PersonalizationConfig';
 import { GlassButton } from '../ui/GlassButton';
 import { GlassCard } from '../ui/GlassCard';
+import { UnifiedEmoji } from '../ui/UnifiedEmoji';
 
 interface WishesGalleryProps {
   config: PersonalizationSettings;
@@ -89,7 +90,7 @@ export function WishesGallery({ config, onNext, onSparkle }: WishesGalleryProps)
                       className="inline-block select-none text-2xl sm:text-[26px]"
                       aria-hidden="true"
                     >
-                      {wish.emoji}
+                      <UnifiedEmoji emoji={wish.emoji} />
                     </motion.span>
                     <span
                       aria-hidden="true"

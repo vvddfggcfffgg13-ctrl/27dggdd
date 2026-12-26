@@ -9,12 +9,14 @@ import {
   CopyPlus,
   Edit3,
   Eye,
+  Gift,
   LogIn,
   LogOut,
   Plus,
   Share2,
   Sparkles,
   Trash2,
+  Trees,
   User as UserIcon,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
@@ -28,30 +30,39 @@ import {
   setGreetingStatus,
 } from '../../lib/greetingsService';
 import { formatUnlockArabic } from '../../lib/serverTime';
+import { isGiftTreeMeta } from '../../types/giftTree';
 import { TEMPLATE_PRESETS, type GreetingMeta, type GreetingStatus } from '../../types/platform';
 import { ParticleEngine } from '../ParticleEngine';
 import { GlassButton } from '../ui/GlassButton';
 import { GlassCard } from '../ui/GlassCard';
+import { UnifiedEmoji } from '../ui/UnifiedEmoji';
 import { ShareModal } from './ShareModal';
+import { SiteFooter } from './SiteFooter';
 
 interface DashboardPageProps {
   onBackHome: () => void;
   onCreateNew: () => void;
+  onCreateTree?: () => void;
   onOpenAccount: () => void;
+  onOpenAbout?: () => void;
   onOpenLogin: () => void;
   onEditGreeting: (id: string) => void;
+  onEditTree?: (id: string) => void;
   onPreviewGreeting: (id: string) => void;
   onOpenPublicLink: (id: string) => void;
 }
 
-type FilterKey = 'all' | GreetingStatus | 'archived';
+type FilterKey = 'all' | 'trees' | GreetingStatus | 'archived';
 
 export function DashboardPage({
   onBackHome,
   onCreateNew,
+  onCreateTree,
   onOpenAccount,
+  onOpenAbout,
   onOpenLogin,
   onEditGreeting,
+  onEditTree,
   onPreviewGreeting,
   onOpenPublicLink,
 }: DashboardPageProps) {
@@ -75,6 +86,7 @@ export function DashboardPage({
 
   const FILTER_TABS: { key: FilterKey; label: string }[] = [
     { key: 'all', label: t('الكل', 'All') },
+    { key: 'trees', label: t('أشجار الهدايا', 'Gift Trees') },
     { key: 'published', label: t('منشورة', 'Published') },
     { key: 'scheduled', label: t('مجدولة', 'Scheduled') },
     { key: 'draft', label: t('مسودات', 'Drafts') },
@@ -180,6 +192,7 @@ export function DashboardPage({
   const filtered = greetings.filter((g) => {
     if (filter === 'archived') return Boolean(g.archived);
     if (g.archived) return false;
+    if (filter === 'trees') return isGiftTreeMeta(g);
     if (filter === 'all') return true;
     return g.status === filter;
   });
@@ -289,10 +302,18 @@ export function DashboardPage({
                 ))}
               </div>
 
-              <GlassButton variant="primary" size="md" onClick={onCreateNew}>
-                <Plus className="h-4 w-4" />
-                <span>{t('إنشاء هدية جديدة', 'New Gift')}</span>
-              </GlassButton>
+              <div className="flex flex-wrap items-center gap-2">
+                {onCreateTree && (
+                  <GlassButton variant="secondary" size="md" onClick={onCreateTree}>
+                    <Trees className="h-4 w-4 text-[#e5c57a]" />
+                    <span>{t('شجرة هدايا جديدة', 'New Gift Tree')}</span>
+                  </GlassButton>
+                )}
+                <GlassButton variant="primary" size="md" onClick={onCreateNew}>
+                  <Plus className="h-4 w-4" />
+                  <span>{t('إنشاء هدية جديدة', 'New Gift')}</span>
+                </GlassButton>
+              </div>
             </div>
 
             {error && (
@@ -332,6 +353,7 @@ export function DashboardPage({
                 {filtered.map((item, idx) => {
                   const tpl = TEMPLATE_PRESETS[item.templateId] || TEMPLATE_PRESETS.apple_liquid_glass;
                   const occ = getOccasionById(item.occasionId);
+                  const isTree = isGiftTreeMeta(item);
                   const isBusy = busyId === item.id;
                   return (
                     <motion.div
@@ -346,11 +368,20 @@ export function DashboardPage({
                           style={{ background: tpl.previewGradient }}
                         >
                           <div>
-                            <p className="text-xs font-medium" style={{ color: tpl.accent }}>
-                              {STATUS_LABEL[item.status]} · {occ?.emoji || '🎁'}
+                            <p className="inline-flex items-center gap-1.5 text-xs font-medium" style={{ color: tpl.accent }}>
+                              {isTree ? (
+                                <Trees className="h-3.5 w-3.5" />
+                              ) : occ?.emoji ? (
+                                <UnifiedEmoji emoji={occ.emoji} className="text-sm" />
+                              ) : (
+                                <Gift className="h-3.5 w-3.5" />
+                              )}
+                              <span>
+                                {STATUS_LABEL[item.status]} · {isTree ? t('شجرة هدايا', 'Gift Tree') : (isArabic ? occ?.labelAr : occ?.labelEn) || t('هدية', 'Gift')}
+                              </span>
                             </p>
                             <p className="text-[11px] opacity-80" style={{ color: tpl.textPrimary }}>
-                              {isArabic ? tpl.name : tpl.nameEn}
+                              {isTree ? t('تفاعلية بالصناديق', 'Interactive Tree') : (isArabic ? tpl.name : tpl.nameEn)}
                             </p>
                           </div>
                           <div className="flex items-center gap-2.5 text-xs tabular-nums text-white/85">
@@ -368,7 +399,7 @@ export function DashboardPage({
                         <h3 className="truncate text-base font-semibold">{item.title}</h3>
                         {item.recipientName && (
                           <p className="mt-0.5 text-xs text-[#e5c57a]/88">
-                            {t('إلى:', 'To:')} {item.recipientName}
+                            {isTree ? t('باسم:', 'For:') : t('إلى:', 'To:')} {item.recipientName}
                           </p>
                         )}
                         <p className="mt-2 inline-flex items-center gap-1.5 text-[11px] opacity-60">
@@ -393,7 +424,9 @@ export function DashboardPage({
 
                           <button
                             type="button"
-                            onClick={() => onEditGreeting(item.id)}
+                            onClick={() =>
+                              isTree && onEditTree ? onEditTree(item.id) : onEditGreeting(item.id)
+                            }
                             className="ios-glass-subtle inline-flex h-8 cursor-pointer items-center gap-1 rounded-full px-2.5 text-[11px] hover:border-[#e5c57a]/45"
                           >
                             <Edit3 className="h-3 w-3" />
@@ -497,11 +530,17 @@ export function DashboardPage({
         title={shareItem?.title || ''}
         recipientName={shareItem?.recipientName}
         occasionLabel={
-          shareItem?.customOccasion ||
-          (shareOccasion ? (isArabic ? shareOccasion.labelAr : shareOccasion.labelEn) : undefined)
+          shareItem && isGiftTreeMeta(shareItem)
+            ? t('شجرة هدايا تفاعلية', 'Interactive Gift Tree')
+            : shareItem?.customOccasion ||
+              (shareOccasion ? (isArabic ? shareOccasion.labelAr : shareOccasion.labelEn) : undefined)
         }
         onClose={() => setShareItem(null)}
         onOpenGreeting={onOpenPublicLink}
+      />
+      <SiteFooter
+        compact
+        onOpenAbout={onOpenAbout}
       />
     </div>
   );
