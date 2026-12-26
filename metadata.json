@@ -1,0 +1,6 @@
+{
+  "name": "A New Year For You",
+  "description": "An interactive luxury New Year 2027 greeting experience crafted with Liquid Glass aesthetics, animated night sky fireworks, typewriter message, and continuous music playback.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

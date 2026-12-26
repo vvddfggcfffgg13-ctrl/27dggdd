@@ -1,0 +1,214 @@
+import { useCallback, useEffect, useState } from 'react';
+import { AppShell } from './components/AppShell';
+import { AccountPage } from './components/platform/AccountPage';
+import { AuthPage, type AuthMode } from './components/platform/AuthPage';
+import { DashboardPage } from './components/platform/DashboardPage';
+import { GreetingEditorPage } from './components/platform/GreetingEditorPage';
+import { PlatformHome } from './components/platform/PlatformHome';
+import { PublicGreetingView } from './components/platform/PublicGreetingView';
+import { AuthProvider } from './contexts/AuthContext';
+import type { TemplateId } from './types/platform';
+
+type RouteState =
+  | { page: 'home' }
+  | { page: 'experience' }
+  | { page: 'dashboard' }
+  | { page: 'account' }
+  | { page: 'auth'; mode: AuthMode; returnTo?: RouteState; notice?: string }
+  | { page: 'create'; editId?: string | null; templateId?: TemplateId }
+  | { page: 'greeting'; id: string; preview?: boolean };
+
+function routeToUrl(r: RouteState): string {
+  switch (r.page) {
+    case 'experience':
+      return '/experience';
+    case 'dashboard':
+      return '/dashboard';
+    case 'account':
+      return '/account';
+    case 'auth':
+      return r.mode === 'signup'
+        ? '/signup'
+        : r.mode === 'forgot'
+          ? '/forgot-password'
+          : '/login';
+    case 'create':
+      return r.editId ? `/create?edit=${encodeURIComponent(r.editId)}` : '/create';
+    case 'greeting':
+      return r.preview ? `/g/${r.id}?preview=1` : `/g/${r.id}`;
+    default:
+      return '/';
+  }
+}
+
+function parseLocation(): RouteState {
+  const path = window.location.pathname;
+  const search = new URLSearchParams(window.location.search);
+
+  const gMatch = path.match(/^\/g\/([a-zA-Z0-9_-]{3,64})\/?$/);
+  if (gMatch) {
+    return {
+      page: 'greeting',
+      id: gMatch[1],
+      preview: search.get('preview') === '1',
+    };
+  }
+  if (path === '/experience') return { page: 'experience' };
+  if (path === '/dashboard') return { page: 'dashboard' };
+  if (path === '/account') return { page: 'account' };
+  if (path === '/login') return { page: 'auth', mode: 'login' };
+  if (path === '/signup') return { page: 'auth', mode: 'signup' };
+  if (path === '/forgot-password') return { page: 'auth', mode: 'forgot' };
+  if (path === '/create') {
+    return { page: 'create', editId: search.get('edit') };
+  }
+  return { page: 'home' };
+}
+
+function PlatformRouter() {
+  const [route, setRoute] = useState<RouteState>(() => parseLocation());
+
+  const navigate = useCallback((next: RouteState) => {
+    const url = routeToUrl(next);
+    if (window.location.pathname + window.location.search !== url) {
+      window.history.pushState({}, '', url);
+    }
+    setRoute(next);
+    window.scrollTo({ top: 0 });
+  }, []);
+
+  useEffect(() => {
+    const onPop = () => setRoute(parseLocation());
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  if (route.page === 'experience') {
+    return (
+      <AppShell
+        topBanner={
+          <div className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 sm:bottom-6 sm:left-auto sm:right-6 sm:translate-x-0">
+            <button
+              type="button"
+              onClick={() => navigate({ page: 'home' })}
+              className="ios-glass-subtle inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs text-[#d5dce8]/85 hover:text-white"
+            >
+              <span>العودة للمنصة</span>
+            </button>
+          </div>
+        }
+      />
+    );
+  }
+
+  if (route.page === 'auth') {
+    const target = route.returnTo ?? { page: 'dashboard' };
+    return (
+      <AuthPage
+        initialMode={route.mode}
+        redirectNotice={route.notice}
+        onModeChange={(nextMode) => {
+          const nextUrl =
+            nextMode === 'signup'
+              ? '/signup'
+              : nextMode === 'forgot'
+                ? '/forgot-password'
+                : '/login';
+          if (window.location.pathname !== nextUrl) {
+            window.history.replaceState({}, '', nextUrl);
+          }
+        }}
+        onSuccess={() => navigate(target)}
+        onBack={() => navigate(route.returnTo ?? { page: 'home' })}
+      />
+    );
+  }
+
+  if (route.page === 'account') {
+    return (
+      <AccountPage
+        onBackHome={() => navigate({ page: 'home' })}
+        onOpenDashboard={() => navigate({ page: 'dashboard' })}
+        onCreateNew={() => navigate({ page: 'create' })}
+        onOpenLogin={() =>
+          navigate({ page: 'auth', mode: 'login', returnTo: { page: 'account' } })
+        }
+      />
+    );
+  }
+
+  if (route.page === 'dashboard') {
+    return (
+      <DashboardPage
+        onBackHome={() => navigate({ page: 'home' })}
+        onCreateNew={() => navigate({ page: 'create' })}
+        onOpenAccount={() => navigate({ page: 'account' })}
+        onOpenLogin={() =>
+          navigate({ page: 'auth', mode: 'login', returnTo: { page: 'dashboard' } })
+        }
+        onEditGreeting={(id) => navigate({ page: 'create', editId: id })}
+        onPreviewGreeting={(id) => navigate({ page: 'greeting', id, preview: true })}
+        onOpenPublicLink={(id) => navigate({ page: 'greeting', id, preview: false })}
+      />
+    );
+  }
+
+  if (route.page === 'create') {
+    return (
+      <GreetingEditorPage
+        editId={route.editId}
+        initialTemplate={route.templateId}
+        onBackHome={() => navigate({ page: 'home' })}
+        onOpenDashboard={() => navigate({ page: 'dashboard' })}
+        onOpenAccount={() => navigate({ page: 'account' })}
+        onRequireAuth={(reason) =>
+          navigate({
+            page: 'auth',
+            mode: 'login',
+            returnTo: {
+              page: 'create',
+              editId: route.editId,
+              templateId: route.templateId,
+            },
+            notice:
+              reason ||
+              'جميع تعديلاتك داخل المحرر محفوظة تلقائياً ولن تُفقد بعد تسجيل الدخول.',
+          })
+        }
+        onOpenPublicLink={(id) => navigate({ page: 'greeting', id, preview: false })}
+      />
+    );
+  }
+
+  if (route.page === 'greeting') {
+    return (
+      <PublicGreetingView
+        greetingId={route.id}
+        forceOwnerPreview={route.preview}
+        onBackHome={() =>
+          route.preview ? navigate({ page: 'dashboard' }) : navigate({ page: 'home' })
+        }
+      />
+    );
+  }
+
+  return (
+    <PlatformHome
+      onCreateNew={(templateId) => navigate({ page: 'create', templateId })}
+      onExploreDemo={() => navigate({ page: 'experience' })}
+      onOpenDashboard={() => navigate({ page: 'dashboard' })}
+      onOpenAccount={() => navigate({ page: 'account' })}
+      onOpenLogin={() =>
+        navigate({ page: 'auth', mode: 'login', returnTo: { page: 'dashboard' } })
+      }
+    />
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <PlatformRouter />
+    </AuthProvider>
+  );
+}

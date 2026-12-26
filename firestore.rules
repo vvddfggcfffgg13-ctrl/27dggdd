@@ -1,0 +1,283 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===== Shared Primitives =====
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSlugId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidOptionalUrl(url, maxLen) {
+      return url is string && url.size() <= maxLen && (
+        url.size() == 0 ||
+        url.matches('^https://.*') ||
+        url.matches('^/[a-zA-Z0-9_\\-./]+$')
+      );
+    }
+
+    // ===== Validation Blueprints =====
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'username', 'email', 'photoUrl', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid == userId && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() <= 120
+        && (!('username' in data) || (data.username is string && data.username.size() <= 30 && (data.username.size() == 0 || data.username.matches('^[a-zA-Z0-9_.-]+$'))))
+        && (!('email' in data) || (data.email is string && data.email.size() <= 200))
+        && (!('photoUrl' in data) || isValidOptionalUrl(data.photoUrl, 600))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTemplateId(t) {
+      return t in [
+        'midnight_luxury',
+        'golden_celebration',
+        'romantic_night',
+        'aurora_dreams',
+        'minimal_white',
+        'apple_liquid_glass'
+      ];
+    }
+
+    function isValidStatus(s) {
+      return s in ['draft', 'scheduled', 'published', 'expired'];
+    }
+
+    function isValidOpenMode(m) {
+      return m in ['immediate', 'scheduled'];
+    }
+
+    function isValidGreetingMeta(data, greetingId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'title', 'recipientName', 'templateId',
+          'status', 'openMode', 'unlockAt', 'timezone', 'viewsCount',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'title', 'recipientName', 'templateId',
+          'status', 'openMode', 'unlockAt', 'timezone', 'viewsCount',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == greetingId && isValidSlugId(data.id)
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.recipientName is string && data.recipientName.size() <= 100
+        && data.templateId is string && isValidTemplateId(data.templateId)
+        && data.status is string && isValidStatus(data.status)
+        && data.openMode is string && isValidOpenMode(data.openMode)
+        && data.unlockAt is timestamp
+        && data.timezone is string && data.timezone.size() >= 1 && data.timezone.size() <= 64
+        && data.viewsCount is int && data.viewsCount >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMusicMap(m) {
+      return m is map
+        && m.keys().hasAll(['title', 'artist', 'url', 'coverUrl'])
+        && m.keys().hasOnly(['title', 'artist', 'url', 'coverUrl'])
+        && m.title is string && m.title.size() <= 140
+        && m.artist is string && m.artist.size() <= 120
+        && isValidOptionalUrl(m.url, 1000)
+        && isValidOptionalUrl(m.coverUrl, 1000);
+    }
+
+    function isValidGreetingPayload(data) {
+      return data.keys().hasAll([
+          'ownerId', 'senderName', 'recipientName', 'subtitle',
+          'coverImageUrl', 'letterTitle', 'letterBody', 'letterFont',
+          'letterSize', 'letterAlign', 'wishes', 'scenes', 'music',
+          'memories', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'senderName', 'recipientName', 'subtitle',
+          'coverImageUrl', 'letterTitle', 'letterBody', 'letterFont',
+          'letterSize', 'letterAlign', 'wishes', 'scenes', 'music',
+          'memories', 'updatedAt'
+        ])
+        && data.ownerId is string && isValidId(data.ownerId)
+        && data.senderName is string && data.senderName.size() <= 100
+        && data.recipientName is string && data.recipientName.size() <= 100
+        && data.subtitle is string && data.subtitle.size() <= 300
+        && isValidOptionalUrl(data.coverImageUrl, 1000)
+        && data.letterTitle is string && data.letterTitle.size() <= 160
+        && data.letterBody is string && data.letterBody.size() <= 12000
+        && data.letterFont in ['ibm_arabic', 'editorial_serif', 'system_display']
+        && data.letterSize in ['normal', 'large', 'editorial']
+        && data.letterAlign in ['right', 'center', 'left']
+        && data.wishes is list && data.wishes.size() <= 12
+        && (data.wishes.size() == 0 || data.wishes[0] is map)
+        && data.scenes is list && data.scenes.size() >= 1 && data.scenes.size() <= 8
+        && data.scenes[0] is string
+        && isValidMusicMap(data.music)
+        && data.memories is list && data.memories.size() <= 12
+        && (data.memories.size() == 0 || data.memories[0] is map)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGreetingView(data, greetingId) {
+      return data.keys().hasAll(['greetingId', 'viewedAt'])
+        && data.keys().hasOnly(['greetingId', 'viewedAt'])
+        && data.greetingId is string && data.greetingId == greetingId
+        && data.viewedAt is timestamp && data.viewedAt == request.time;
+    }
+
+    function isGreetingUnlocked(parentData) {
+      return parentData.status == 'published'
+        || (parentData.status == 'scheduled' && request.time >= parentData.unlockAt);
+    }
+
+    // ===== /users/{userId} (Strict PII Owner Isolation) =====
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'username', 'email', 'photoUrl', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // ===== /greetings/{greetingId} (Public Metadata & Schedule Gate) =====
+    match /greetings/{greetingId} {
+      allow get: if isValidSlugId(greetingId) && (
+        resource == null
+        || existing().status in ['scheduled', 'published', 'expired']
+        || (isSignedIn() && existing().ownerId == request.auth.uid)
+      );
+
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidSlugId(greetingId)
+        && isValidGreetingMeta(incoming(), greetingId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().viewsCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidSlugId(greetingId)
+        && isValidGreetingMeta(incoming(), greetingId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && (
+          (
+            isVerifiedUser()
+            && existing().ownerId == request.auth.uid
+            && incoming().updatedAt == request.time
+            && incoming().viewsCount == existing().viewsCount
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'recipientName', 'templateId', 'status',
+              'openMode', 'unlockAt', 'timezone', 'updatedAt'
+            ])
+          )
+          || (
+            isGreetingUnlocked(existing())
+            && incoming().viewsCount == existing().viewsCount + 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['viewsCount'])
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidSlugId(greetingId)
+        && existing().ownerId == request.auth.uid;
+
+      // ===== /greetings/{greetingId}/payload/content (Server-Time-Protected Content) =====
+      match /payload/{docId} {
+        allow get: if isValidSlugId(greetingId)
+          && docId == 'content'
+          && exists(/databases/$(database)/documents/greetings/$(greetingId))
+          && (
+            (isSignedIn() && get(/databases/$(database)/documents/greetings/$(greetingId)).data.ownerId == request.auth.uid)
+            || isGreetingUnlocked(get(/databases/$(database)/documents/greetings/$(greetingId)).data)
+          );
+
+        allow list: if false;
+
+        allow create: if isVerifiedUser()
+          && isValidSlugId(greetingId)
+          && docId == 'content'
+          && exists(/databases/$(database)/documents/greetings/$(greetingId))
+          && get(/databases/$(database)/documents/greetings/$(greetingId)).data.ownerId == request.auth.uid
+          && isValidGreetingPayload(incoming())
+          && incoming().ownerId == request.auth.uid
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedUser()
+          && isValidSlugId(greetingId)
+          && docId == 'content'
+          && exists(/databases/$(database)/documents/greetings/$(greetingId))
+          && get(/databases/$(database)/documents/greetings/$(greetingId)).data.ownerId == request.auth.uid
+          && isValidGreetingPayload(incoming())
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'senderName', 'recipientName', 'subtitle', 'coverImageUrl',
+            'letterTitle', 'letterBody', 'letterFont', 'letterSize',
+            'letterAlign', 'wishes', 'scenes', 'music', 'memories', 'updatedAt'
+          ]);
+
+        allow delete: if isVerifiedUser()
+          && isValidSlugId(greetingId)
+          && docId == 'content'
+          && exists(/databases/$(database)/documents/greetings/$(greetingId))
+          && get(/databases/$(database)/documents/greetings/$(greetingId)).data.ownerId == request.auth.uid;
+      }
+
+      // ===== /greetings/{greetingId}/views/{viewId} (Visit Log) =====
+      match /views/{viewId} {
+        allow get, list: if isSignedIn()
+          && exists(/databases/$(database)/documents/greetings/$(greetingId))
+          && get(/databases/$(database)/documents/greetings/$(greetingId)).data.ownerId == request.auth.uid;
+
+        allow create: if isValidSlugId(greetingId)
+          && isValidId(viewId)
+          && isValidGreetingView(incoming(), greetingId)
+          && exists(/databases/$(database)/documents/greetings/$(greetingId))
+          && isGreetingUnlocked(get(/databases/$(database)/documents/greetings/$(greetingId)).data);
+
+        allow update, delete: if false;
+      }
+    }
+  }
+}

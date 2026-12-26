@@ -1,0 +1,135 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated creator profile isolated to its owner.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "username": { "type": "string", "maxLength": 30, "pattern": "^[a-zA-Z0-9_.-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "photoUrl": { "type": "string", "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "createdAt", "updatedAt"]
+    },
+    "GreetingMeta": {
+      "title": "GreetingMeta",
+      "description": "Publicly readable greeting schedule and theme metadata. Contains no secret letter body or private media.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "recipientName": { "type": "string", "maxLength": 100 },
+        "templateId": {
+          "type": "string",
+          "enum": [
+            "midnight_luxury",
+            "golden_celebration",
+            "romantic_night",
+            "aurora_dreams",
+            "minimal_white",
+            "apple_liquid_glass"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "scheduled", "published", "expired"]
+        },
+        "openMode": {
+          "type": "string",
+          "enum": ["immediate", "scheduled"]
+        },
+        "unlockAt": { "type": "string", "format": "date-time" },
+        "timezone": { "type": "string", "maxLength": 64 },
+        "viewsCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "title",
+        "recipientName",
+        "templateId",
+        "status",
+        "openMode",
+        "unlockAt",
+        "timezone",
+        "viewsCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GreetingPayload": {
+      "title": "GreetingPayload",
+      "description": "Protected greeting content unlocked strictly after parent unlockAt server timestamp (or for the owner preview).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "maxLength": 100 },
+        "recipientName": { "type": "string", "maxLength": 100 },
+        "subtitle": { "type": "string", "maxLength": 300 },
+        "coverImageUrl": { "type": "string", "maxLength": 1000 },
+        "letterTitle": { "type": "string", "maxLength": 160 },
+        "letterBody": { "type": "string", "maxLength": 12000 },
+        "letterFont": { "type": "string", "enum": ["ibm_arabic", "editorial_serif", "system_display"] },
+        "letterSize": { "type": "string", "enum": ["normal", "large", "editorial"] },
+        "letterAlign": { "type": "string", "enum": ["right", "center", "left"] },
+        "wishes": { "type": "array" },
+        "scenes": { "type": "array" },
+        "music": { "type": "object" },
+        "memories": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "senderName",
+        "recipientName",
+        "subtitle",
+        "coverImageUrl",
+        "letterTitle",
+        "letterBody",
+        "letterFont",
+        "letterSize",
+        "letterAlign",
+        "wishes",
+        "scenes",
+        "music",
+        "memories",
+        "updatedAt"
+      ]
+    },
+    "GreetingView": {
+      "title": "GreetingView",
+      "description": "Atomic anonymous visit event recorded alongside viewsCount increment when an unlocked greeting is viewed.",
+      "type": "object",
+      "properties": {
+        "greetingId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "viewedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["greetingId", "viewedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private creator profile document isolated strictly to owner."
+    },
+    "/greetings/{greetingId}": {
+      "schema": { "$ref": "#/entities/GreetingMeta" },
+      "description": "Publicly addressable greeting metadata and schedule gate."
+    },
+    "/greetings/{greetingId}/payload/content": {
+      "schema": { "$ref": "#/entities/GreetingPayload" },
+      "description": "Protected secret greeting content gated by request.time >= parent.unlockAt."
+    },
+    "/greetings/{greetingId}/views/{viewId}": {
+      "schema": { "$ref": "#/entities/GreetingView" },
+      "description": "Visit log entries readable only by greeting owner."
+    }
+  }
+}
