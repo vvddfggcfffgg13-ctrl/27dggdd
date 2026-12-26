@@ -14,7 +14,14 @@ export async function syncServerTime(): Promise<number> {
     const start = Date.now();
     const res = await fetch('/api/time', { cache: 'no-store' });
     if (!res.ok) throw new Error('time endpoint unavailable');
-    const data = (await res.json()) as { serverTimeMs: number };
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      throw new Error('non-json time response');
+    }
+    const data = (await res.json()) as { serverTimeMs?: number };
+    if (typeof data?.serverTimeMs !== 'number' || !Number.isFinite(data.serverTimeMs)) {
+      throw new Error('invalid serverTimeMs');
+    }
     const end = Date.now();
     const latency = Math.max(0, (end - start) / 2);
     cachedOffsetMs = data.serverTimeMs - (start + latency);

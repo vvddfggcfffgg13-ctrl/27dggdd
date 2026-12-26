@@ -10,18 +10,22 @@ import {
 import {
   browserLocalPersistence,
   createUserWithEmailAndPassword,
+  getRedirectResult,
   onAuthStateChanged,
   sendEmailVerification,
   sendPasswordResetEmail,
   setPersistence,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut as firebaseSignOut,
   updateProfile,
   type User,
 } from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { OperationType, auth, db, googleProvider, handleFirestoreError } from '../lib/firebase';
+
+export const AUTH_RETURN_URL_KEY = 'ny27_auth_return_url';
 
 export interface UserProfileRecord {
   uid: string;
@@ -44,6 +48,7 @@ export interface AuthActionResult {
   code?: string;
   user?: User;
   needsVerification?: boolean;
+  hostname?: string;
 }
 
 interface AuthContextValue {
@@ -51,13 +56,15 @@ interface AuthContextValue {
   profile: UserProfileRecord | null;
   authReady: boolean;
   authError: string | null;
+  authErrorCode: string | null;
   clearAuthError: () => void;
   signInWithEmail: (email: string, password: string) => Promise<AuthActionResult>;
   signUpWithEmail: (input: SignUpInput) => Promise<AuthActionResult>;
   sendPasswordReset: (email: string) => Promise<AuthActionResult>;
   resendVerificationEmail: () => Promise<AuthActionResult>;
   refreshUser: () => Promise<User | null>;
-  signInWithGoogle: () => Promise<User | null>;
+  signInWithGoogle: () => Promise<AuthActionResult>;
+  signInWithGoogleRedirect: () => Promise<AuthActionResult>;
   signOut: () => Promise<void>;
 }
 
@@ -72,27 +79,65 @@ function sanitizePhotoUrl(url: string | null | undefined): string {
 
 function sanitizeUsername(raw: string | null | undefined): string {
   if (!raw) return '';
-  const cleaned = raw.trim().replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 30);
-  return cleaned;
+  return raw.trim().replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 30);
 }
 
 function pendingUsernameKey(uid: string): string {
   return `ny27_pending_username_${uid}`;
 }
 
-export function mapAuthErrorArabic(err: unknown): { message: string; code: string } {
+export function getCurrentHostname(): string {
+  if (typeof window === 'undefined') return '';
+  return window.location.hostname || '';
+}
+
+export function mapAuthErrorArabic(err: unknown): {
+  message: string;
+  code: string;
+  hostname?: string;
+} {
   const code =
     err && typeof err === 'object' && 'code' in err
       ? String((err as { code?: unknown }).code || '')
       : '';
   const raw = err instanceof Error ? err.message : String(err || '');
+  const hostname = getCurrentHostname();
 
   switch (code) {
+    case 'auth/unauthorized-domain':
+      return {
+        code,
+        hostname,
+        message: `النطاق الحالي (${hostname || 'غير معروف'}) غير مضاف في قائمة النطاقات المسموح بها داخل Firebase Authentication. أضِفه في Firebase Console ← Authentication ← Settings ← Authorized domains ثم أعد المحاولة.`,
+      };
     case 'auth/operation-not-allowed':
       return {
         code,
         message:
-          'تسجيل الدخول بالبريد الإلكتروني وكلمة المرور غير مفعّل حالياً في Firebase Console. يرجى تفعيل مزود Email/Password من Authentication → Sign-in method، أو استخدام زر Google أدناه.',
+          'مزوّد تسجيل الدخول بالبريد الإلكتروني وكلمة المرور غير مفعّل حالياً في Firebase Console لهذا المشروع. فعّله من Authentication ← Sign-in method ← Email/Password.',
+      };
+    case 'auth/popup-blocked':
+      return {
+        code,
+        message:
+          'قام المتصفح بحظر نافذة تسجيل الدخول المنبثقة. يمكنك السماح بالنوافذ المنبثقة أو الضغط على خيار «المتابعة عبر إعادة التوجيه».',
+      };
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+      return {
+        code,
+        message: 'تم إغلاق نافذة تسجيل الدخول قبل إكمال العملية.',
+      };
+    case 'auth/account-exists-with-different-credential':
+      return {
+        code,
+        message:
+          'يوجد حساب مسجّل مسبقاً بهذا البريد الإلكتروني بطريقة دخول أخرى. يرجى استخدام الطريقة الأصلية لتسجيل الدخول.',
+      };
+    case 'auth/credential-already-in-use':
+      return {
+        code,
+        message: 'بيانات الاعتماد هذه مرتبطة بالفعل بحساب آخر.',
       };
     case 'auth/invalid-credential':
     case 'auth/wrong-password':
@@ -107,9 +152,10 @@ export function mapAuthErrorArabic(err: unknown): { message: string; code: strin
         message: 'هذا البريد الإلكتروني مسجّل مسبقاً. يمكنك تسجيل الدخول أو استعادة كلمة المرور.',
       };
     case 'auth/invalid-email':
+    case 'auth/missing-email':
       return {
         code,
-        message: 'صيغة البريد الإلكتروني غير صحيحة.',
+        message: 'يرجى إدخال بريد إلكتروني بصيغة صحيحة.',
       };
     case 'auth/weak-password':
       return {
@@ -119,36 +165,65 @@ export function mapAuthErrorArabic(err: unknown): { message: string; code: strin
     case 'auth/too-many-requests':
       return {
         code,
-        message: 'تم تجاوز عدد المحاولات المسموح بها. يرجى الانتظار قليلاً ثم المحاولة مرة أخرى.',
+        message: 'تم تجاوز عدد المحاولات المسموح بها مؤقتاً. يرجى الانتظار قليلاً ثم المحاولة مرة أخرى.',
       };
     case 'auth/network-request-failed':
       return {
         code,
-        message: 'تعذر الاتصال بالإنترنت. يرجى التحقق من الشبكة والمحاولة مجدداً.',
-      };
-    case 'auth/popup-closed-by-user':
-    case 'auth/cancelled-popup-request':
-      return {
-        code,
-        message: 'تم إغلاق نافذة تسجيل الدخول قبل إكمال العملية.',
+        message: 'تعذر الاتصال بخدمة المصادقة. تحقق من اتصال الإنترنت أو تعطيل مانع الإعلانات/الإضافات ثم أعد المحاولة.',
       };
     case 'auth/user-disabled':
       return {
         code,
-        message: 'تم تعطيل هذا الحساب. يرجى التواصل مع الدعم.',
+        message: 'تم تعطيل هذا الحساب من لوحة Firebase.',
+      };
+    case 'auth/requires-recent-login':
+      return {
+        code,
+        message: 'لأسباب أمنية، يرجى إعادة تسجيل الدخول ثم تكرار العملية.',
+      };
+    case 'auth/web-storage-unsupported':
+      return {
+        code,
+        message: 'المتصفح يمنع التخزين المحلي أو الكوكيز اللازمة لحفظ الجلسة. فعّل التخزين المحلي أو استخدم متصفحاً آخر.',
+      };
+    case 'auth/invalid-api-key':
+    case 'auth/app-not-authorized':
+    case 'auth/configuration-not-found':
+      return {
+        code,
+        message:
+          'إعدادات Firebase Auth أو مفتاح API غير متوافقة مع النطاق الحالي. تحقق من القيود وإعدادات المشروع في Firebase Console.',
       };
     default:
       if (/PASSWORD_LOGIN_DISABLED/i.test(raw)) {
         return {
           code: 'auth/operation-not-allowed',
           message:
-            'تسجيل الدخول بالبريد الإلكتروني وكلمة المرور غير مفعّل حالياً في Firebase Console. يرجى تفعيل مزود Email/Password من Authentication → Sign-in method، أو استخدام زر Google أدناه.',
+            'مزوّد تسجيل الدخول بالبريد الإلكتروني وكلمة المرور غير مفعّل حالياً في Firebase Console لهذا المشروع. فعّله من Authentication ← Sign-in method ← Email/Password.',
+        };
+      }
+      if (/unauthorized-domain|not authorized/i.test(raw)) {
+        return {
+          code: 'auth/unauthorized-domain',
+          hostname,
+          message: `النطاق الحالي (${hostname || 'غير معروف'}) غير مضاف في Authorized domains داخل Firebase Authentication.`,
         };
       }
       return {
         code: code || 'auth/unknown',
-        message: 'حدث خطأ أثناء المصادقة. يرجى المحاولة مرة أخرى.',
+        message: code
+          ? `فشلت عملية المصادقة (${code}). تحقق من إعدادات Firebase Console واتصال الشبكة.`
+          : 'فشلت عملية المصادقة. يرجى التحقق من الاتصال وإعدادات النطاق ثم المحاولة مجدداً.',
       };
+  }
+}
+
+async function ensureLocalPersistence() {
+  try {
+    await setPersistence(auth, browserLocalPersistence);
+  } catch {
+    // Non-fatal on restricted storage modes; Firebase falls back safely
   }
 }
 
@@ -176,7 +251,6 @@ async function syncUserProfile(
   };
 
   // Firestore rules strictly require email_verified == true for profile writes.
-  // For brand-new Email/Password accounts, avoid throwing permission errors until verified.
   if (!user.emailVerified) {
     if (localUsername) {
       try {
@@ -262,12 +336,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<UserProfileRecord | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authErrorCode, setAuthErrorCode] = useState<string | null>(null);
   const syncedKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
-    void setPersistence(auth, browserLocalPersistence).catch(() => {});
+    let active = true;
+
+    void (async () => {
+      await ensureLocalPersistence();
+      try {
+        const redirectCred = await getRedirectResult(auth);
+        if (active && redirectCred?.user) {
+          setUser(redirectCred.user);
+          const prof = await syncUserProfile(redirectCred.user).catch(() => null);
+          if (active && prof) setProfile(prof);
+        }
+      } catch (err) {
+        if (active) {
+          const mapped = mapAuthErrorArabic(err);
+          setAuthError(mapped.message);
+          setAuthErrorCode(mapped.code);
+          console.error('Firebase Auth Redirect Error:', mapped.code, err);
+        }
+      }
+    })();
 
     const unsub = onAuthStateChanged(auth, (u) => {
+      if (!active) return;
       setUser(u);
       setAuthReady(true);
       if (u) {
@@ -276,7 +371,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           syncedKeyRef.current = key;
           void syncUserProfile(u)
             .then((prof) => {
-              if (prof) setProfile(prof);
+              if (active && prof) setProfile(prof);
             })
             .catch(() => {
               syncedKeyRef.current = null;
@@ -287,15 +382,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setProfile(null);
       }
     });
-    return unsub;
+
+    return () => {
+      active = false;
+      unsub();
+    };
   }, []);
 
-  const clearAuthError = useCallback(() => setAuthError(null), []);
+  const clearAuthError = useCallback(() => {
+    setAuthError(null);
+    setAuthErrorCode(null);
+  }, []);
+
+  const setMappedError = useCallback((err: unknown): AuthActionResult => {
+    const mapped = mapAuthErrorArabic(err);
+    setAuthError(mapped.message);
+    setAuthErrorCode(mapped.code);
+    console.error('Firebase Auth Error:', mapped.code, err);
+    return {
+      ok: false,
+      error: mapped.message,
+      code: mapped.code,
+      hostname: mapped.hostname,
+    };
+  }, []);
 
   const signInWithEmail = useCallback(
     async (email: string, password: string): Promise<AuthActionResult> => {
-      setAuthError(null);
+      clearAuthError();
       try {
+        await ensureLocalPersistence();
         const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
         setUser(cred.user);
         const prof = await syncUserProfile(cred.user).catch(() => null);
@@ -306,20 +422,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           needsVerification: !cred.user.emailVerified,
         };
       } catch (err) {
-        const mapped = mapAuthErrorArabic(err);
-        setAuthError(mapped.message);
-        return { ok: false, error: mapped.message, code: mapped.code };
+        return setMappedError(err);
       }
     },
-    []
+    [clearAuthError, setMappedError]
   );
 
   const signUpWithEmail = useCallback(
     async ({ fullName, username, email, password }: SignUpInput): Promise<AuthActionResult> => {
-      setAuthError(null);
+      clearAuthError();
       const cleanName = fullName.trim().slice(0, 120);
       const cleanUsername = sanitizeUsername(username);
       try {
+        await ensureLocalPersistence();
         const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
         await updateProfile(cred.user, { displayName: cleanName }).catch(() => {});
         if (cleanUsername) {
@@ -342,25 +457,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           needsVerification: !cred.user.emailVerified,
         };
       } catch (err) {
-        const mapped = mapAuthErrorArabic(err);
-        setAuthError(mapped.message);
-        return { ok: false, error: mapped.message, code: mapped.code };
+        return setMappedError(err);
       }
     },
-    []
+    [clearAuthError, setMappedError]
   );
 
-  const sendPasswordReset = useCallback(async (email: string): Promise<AuthActionResult> => {
-    setAuthError(null);
-    try {
-      await sendPasswordResetEmail(auth, email.trim());
-      return { ok: true };
-    } catch (err) {
-      const mapped = mapAuthErrorArabic(err);
-      setAuthError(mapped.message);
-      return { ok: false, error: mapped.message, code: mapped.code };
-    }
-  }, []);
+  const sendPasswordReset = useCallback(
+    async (email: string): Promise<AuthActionResult> => {
+      clearAuthError();
+      try {
+        await sendPasswordResetEmail(auth, email.trim());
+        return { ok: true };
+      } catch (err) {
+        return setMappedError(err);
+      }
+    },
+    [clearAuthError, setMappedError]
+  );
 
   const resendVerificationEmail = useCallback(async (): Promise<AuthActionResult> => {
     const current = auth.currentUser;
@@ -389,27 +503,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return auth.currentUser;
   }, []);
 
-  const signInWithGoogle = useCallback(async () => {
-    setAuthError(null);
+  const signInWithGoogle = useCallback(async (): Promise<AuthActionResult> => {
+    clearAuthError();
     try {
+      await ensureLocalPersistence();
       const cred = await signInWithPopup(auth, googleProvider);
       setUser(cred.user);
       const prof = await syncUserProfile(cred.user).catch(() => null);
       if (prof) setProfile(prof);
-      return cred.user;
+      return { ok: true, user: cred.user };
     } catch (err) {
-      const mapped = mapAuthErrorArabic(err);
-      setAuthError(mapped.message);
-      return null;
+      return setMappedError(err);
     }
-  }, []);
+  }, [clearAuthError, setMappedError]);
+
+  const signInWithGoogleRedirect = useCallback(async (): Promise<AuthActionResult> => {
+    clearAuthError();
+    try {
+      await ensureLocalPersistence();
+      await signInWithRedirect(auth, googleProvider);
+      return { ok: true };
+    } catch (err) {
+      return setMappedError(err);
+    }
+  }, [clearAuthError, setMappedError]);
 
   const signOut = useCallback(async () => {
     await firebaseSignOut(auth);
     setUser(null);
     setProfile(null);
     syncedKeyRef.current = null;
-  }, []);
+    clearAuthError();
+  }, [clearAuthError]);
 
   return (
     <AuthContext.Provider
@@ -418,6 +543,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         profile,
         authReady,
         authError,
+        authErrorCode,
         clearAuthError,
         signInWithEmail,
         signUpWithEmail,
@@ -425,6 +551,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         resendVerificationEmail,
         refreshUser,
         signInWithGoogle,
+        signInWithGoogleRedirect,
         signOut,
       }}
     >

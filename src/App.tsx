@@ -6,7 +6,7 @@ import { DashboardPage } from './components/platform/DashboardPage';
 import { GreetingEditorPage } from './components/platform/GreetingEditorPage';
 import { PlatformHome } from './components/platform/PlatformHome';
 import { PublicGreetingView } from './components/platform/PublicGreetingView';
-import { AuthProvider } from './contexts/AuthContext';
+import { AUTH_RETURN_URL_KEY, AuthProvider } from './contexts/AuthContext';
 import type { TemplateId } from './types/platform';
 
 type RouteState =
@@ -41,9 +41,8 @@ function routeToUrl(r: RouteState): string {
   }
 }
 
-function parseLocation(): RouteState {
-  const path = window.location.pathname;
-  const search = new URLSearchParams(window.location.search);
+function parseLocationFromPath(path: string, searchStr: string): RouteState {
+  const search = new URLSearchParams(searchStr);
 
   const gMatch = path.match(/^\/g\/([a-zA-Z0-9_-]{3,64})\/?$/);
   if (gMatch) {
@@ -65,10 +64,32 @@ function parseLocation(): RouteState {
   return { page: 'home' };
 }
 
+function parseLocation(): RouteState {
+  return parseLocationFromPath(window.location.pathname, window.location.search);
+}
+
+function readStoredReturnRoute(): RouteState | null {
+  try {
+    const raw = window.sessionStorage.getItem(AUTH_RETURN_URL_KEY);
+    if (!raw || !raw.startsWith('/')) return null;
+    const [p, qs = ''] = raw.split('?');
+    return parseLocationFromPath(p, qs);
+  } catch {
+    return null;
+  }
+}
+
 function PlatformRouter() {
   const [route, setRoute] = useState<RouteState>(() => parseLocation());
 
   const navigate = useCallback((next: RouteState) => {
+    if (next.page === 'auth' && next.returnTo) {
+      try {
+        window.sessionStorage.setItem(AUTH_RETURN_URL_KEY, routeToUrl(next.returnTo));
+      } catch {
+        // ignore
+      }
+    }
     const url = routeToUrl(next);
     if (window.location.pathname + window.location.search !== url) {
       window.history.pushState({}, '', url);
@@ -102,7 +123,7 @@ function PlatformRouter() {
   }
 
   if (route.page === 'auth') {
-    const target = route.returnTo ?? { page: 'dashboard' };
+    const target = route.returnTo ?? readStoredReturnRoute() ?? { page: 'dashboard' };
     return (
       <AuthPage
         initialMode={route.mode}
@@ -118,8 +139,22 @@ function PlatformRouter() {
             window.history.replaceState({}, '', nextUrl);
           }
         }}
-        onSuccess={() => navigate(target)}
-        onBack={() => navigate(route.returnTo ?? { page: 'home' })}
+        onSuccess={() => {
+          try {
+            window.sessionStorage.removeItem(AUTH_RETURN_URL_KEY);
+          } catch {
+            // ignore
+          }
+          navigate(target);
+        }}
+        onBack={() => {
+          try {
+            window.sessionStorage.removeItem(AUTH_RETURN_URL_KEY);
+          } catch {
+            // ignore
+          }
+          navigate(route.returnTo ?? { page: 'home' });
+        }}
       />
     );
   }

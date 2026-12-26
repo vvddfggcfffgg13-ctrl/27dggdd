@@ -1,9 +1,12 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertCircle,
   ArrowRight,
+  Check,
   CheckCircle2,
+  Copy,
+  ExternalLink,
   Eye,
   EyeOff,
   KeyRound,
@@ -12,7 +15,12 @@ import {
   Sparkles,
   User as UserIcon,
 } from 'lucide-react';
-import { useAuth } from '../../contexts/AuthContext';
+import { getCurrentHostname, useAuth } from '../../contexts/AuthContext';
+import {
+  validateForgotForm,
+  validateLoginForm,
+  validateSignupForm,
+} from '../../lib/authValidation';
 import { ParticleEngine } from '../ParticleEngine';
 import { GlassButton } from '../ui/GlassButton';
 import { GlassCard } from '../ui/GlassCard';
@@ -27,9 +35,6 @@ interface AuthPageProps {
   onBack: () => void;
 }
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const USERNAME_RE = /^[a-zA-Z0-9_.-]{3,30}$/;
-
 export function AuthPage({
   initialMode = 'login',
   redirectNotice,
@@ -38,11 +43,14 @@ export function AuthPage({
   onBack,
 }: AuthPageProps) {
   const {
+    user,
     signInWithEmail,
     signUpWithEmail,
     sendPasswordReset,
     signInWithGoogle,
+    signInWithGoogleRedirect,
     authError,
+    authErrorCode,
     clearAuthError,
   } = useAuth();
 
@@ -56,29 +64,53 @@ export function AuthPage({
   const [showConfirm, setShowConfirm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+  const [localErrorCode, setLocalErrorCode] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
-  const [providerDisabled, setProviderDisabled] = useState(false);
+  const [copiedHost, setCopiedHost] = useState(false);
+
+  const hostname = getCurrentHostname();
+
+  // If user just returned from a Google OAuth redirect login, proceed immediately
+  useEffect(() => {
+    if (user && !submitting && !successMsg && mode !== 'forgot') {
+      onSuccess();
+    }
+  }, [user, submitting, successMsg, mode, onSuccess]);
 
   const switchMode = (next: AuthMode) => {
     setMode(next);
     setLocalError(null);
+    setLocalErrorCode(null);
     setSuccessMsg(null);
     clearAuthError();
     onModeChange?.(next);
   };
 
+  const applyError = (msg: string, code?: string) => {
+    setLocalError(msg);
+    setLocalErrorCode(code || null);
+  };
+
+  const handleCopyHostname = async () => {
+    if (!hostname) return;
+    try {
+      await navigator.clipboard.writeText(hostname);
+      setCopiedHost(true);
+      window.setTimeout(() => setCopiedHost(false), 1800);
+    } catch {
+      setCopiedHost(false);
+    }
+  };
+
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
     setLocalError(null);
+    setLocalErrorCode(null);
     setSuccessMsg(null);
-    setProviderDisabled(false);
 
-    if (!EMAIL_RE.test(email.trim())) {
-      setLocalError('يرجى إدخال بريد إلكتروني صحيح.');
-      return;
-    }
-    if (!password) {
-      setLocalError('يرجى إدخال كلمة المرور.');
+    const validationErr = validateLoginForm(email, password);
+    if (validationErr) {
+      applyError(validationErr);
       return;
     }
 
@@ -87,8 +119,7 @@ export function AuthPage({
     setSubmitting(false);
 
     if (!res.ok) {
-      if (res.code === 'auth/operation-not-allowed') setProviderDisabled(true);
-      setLocalError(res.error || 'تعذر تسجيل الدخول.');
+      applyError(res.error || 'تعذر تسجيل الدخول.', res.code);
       return;
     }
     onSuccess();
@@ -97,29 +128,18 @@ export function AuthPage({
   const handleSignup = async (e: FormEvent) => {
     e.preventDefault();
     setLocalError(null);
+    setLocalErrorCode(null);
     setSuccessMsg(null);
-    setProviderDisabled(false);
 
-    if (fullName.trim().length < 2) {
-      setLocalError('يرجى إدخال الاسم الكامل (حرفان على الأقل).');
-      return;
-    }
-    if (!USERNAME_RE.test(username.trim())) {
-      setLocalError(
-        'اسم المستخدم يجب أن يكون بين 3 و30 حرفاً باللغة الإنجليزية أو الأرقام أو (_ . -).'
-      );
-      return;
-    }
-    if (!EMAIL_RE.test(email.trim())) {
-      setLocalError('يرجى إدخال بريد إلكتروني صحيح.');
-      return;
-    }
-    if (password.length < 6) {
-      setLocalError('كلمة المرور يجب أن تتكون من 6 أحرف أو أرقام على الأقل.');
-      return;
-    }
-    if (password !== confirmPassword) {
-      setLocalError('كلمة المرور وتأكيد كلمة المرور غير متطابقتين.');
+    const validationErr = validateSignupForm({
+      fullName,
+      username,
+      email,
+      password,
+      confirmPassword,
+    });
+    if (validationErr) {
+      applyError(validationErr);
       return;
     }
 
@@ -128,8 +148,7 @@ export function AuthPage({
     setSubmitting(false);
 
     if (!res.ok) {
-      if (res.code === 'auth/operation-not-allowed') setProviderDisabled(true);
-      setLocalError(res.error || 'تعذر إنشاء الحساب.');
+      applyError(res.error || 'تعذر إنشاء الحساب.', res.code);
       return;
     }
 
@@ -146,11 +165,12 @@ export function AuthPage({
   const handleForgot = async (e: FormEvent) => {
     e.preventDefault();
     setLocalError(null);
+    setLocalErrorCode(null);
     setSuccessMsg(null);
-    setProviderDisabled(false);
 
-    if (!EMAIL_RE.test(email.trim())) {
-      setLocalError('يرجى إدخال البريد الإلكتروني المرتبط بحسابك.');
+    const validationErr = validateForgotForm(email);
+    if (validationErr) {
+      applyError(validationErr);
       return;
     }
 
@@ -159,8 +179,7 @@ export function AuthPage({
     setSubmitting(false);
 
     if (!res.ok) {
-      if (res.code === 'auth/operation-not-allowed') setProviderDisabled(true);
-      setLocalError(res.error || 'تعذر إرسال رابط إعادة تعيين كلمة المرور.');
+      applyError(res.error || 'تعذر إرسال رابط إعادة تعيين كلمة المرور.', res.code);
       return;
     }
 
@@ -171,26 +190,44 @@ export function AuthPage({
 
   const handleGoogle = async () => {
     setLocalError(null);
+    setLocalErrorCode(null);
     setSuccessMsg(null);
     setSubmitting(true);
-    const u = await signInWithGoogle();
+    const res = await signInWithGoogle();
     setSubmitting(false);
-    if (u) onSuccess();
+    if (!res.ok) {
+      applyError(res.error || 'تعذر تسجيل الدخول عبر Google.', res.code);
+      return;
+    }
+    onSuccess();
+  };
+
+  const handleGoogleRedirect = async () => {
+    setLocalError(null);
+    setLocalErrorCode(null);
+    setSubmitting(true);
+    const res = await signInWithGoogleRedirect();
+    if (!res.ok) {
+      setSubmitting(false);
+      applyError(res.error || 'تعذر بدء تسجيل الدخول عبر إعادة التوجيه.', res.code);
+    }
   };
 
   const displayError = localError || authError;
+  const displayCode = localErrorCode || authErrorCode;
+  const isUnauthorizedDomain = displayCode === 'auth/unauthorized-domain';
+  const isPopupBlocked = displayCode === 'auth/popup-blocked';
+  const isProviderDisabled = displayCode === 'auth/operation-not-allowed';
 
   return (
     <div className="relative flex min-h-[100dvh] w-full flex-col items-center justify-center overflow-x-hidden bg-[#03050a] px-4 py-10 text-[#f7f5f0] sm:px-6">
       <ParticleEngine parallax={{ x: 0, y: 0 }} auroraMood="blue" />
 
-      {/* Ambient Champagne & Midnight Light */}
       <div
         aria-hidden="true"
         className="pointer-events-none fixed left-1/2 top-1/2 h-[420px] w-[420px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#e5c57a]/[0.07] blur-[120px] sm:h-[600px] sm:w-[600px]"
       />
 
-      {/* Back Navigation */}
       <div className="fixed right-4 top-4 z-30 sm:right-8 sm:top-6">
         <button
           type="button"
@@ -206,9 +243,8 @@ export function AuthPage({
         initial={{ opacity: 0, y: 20, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-        className="relative z-10 w-full max-w-[440px]"
+        className="relative z-10 w-full max-w-[460px]"
       >
-        {/* Brand Emblem */}
         <div className="mb-6 flex flex-col items-center text-center">
           <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-[#e5c57a]/40 bg-[radial-gradient(circle_at_30%_25%,rgba(255,244,216,0.28),rgba(232,201,125,0.1)_60%,rgba(10,18,40,0.65))] shadow-[0_10px_30px_rgba(0,0,0,0.45),0_0_24px_rgba(232,201,125,0.2)]">
             <Sparkles className="h-5 w-5 text-[#e5c57a]" />
@@ -260,17 +296,57 @@ export function AuthPage({
               {displayError && (
                 <div
                   role="alert"
-                  className="mb-4 flex items-start gap-2.5 rounded-2xl border border-red-400/35 bg-red-500/12 p-3.5 text-right text-xs leading-relaxed text-red-100"
+                  className="mb-4 space-y-2.5 rounded-2xl border border-red-400/35 bg-red-500/12 p-3.5 text-right text-xs leading-relaxed text-red-100"
                 >
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-300" />
-                  <div className="space-y-1">
-                    <p>{displayError}</p>
-                    {providerDisabled && (
-                      <p className="text-[11px] text-amber-200/90">
-                        حالة الفحص: مزوّد Email/Password غير مفعّل حالياً في Firebase Console لهذا المشروع.
-                      </p>
-                    )}
+                  <div className="flex items-start gap-2.5">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-300" />
+                    <div className="space-y-1 min-w-0">
+                      <p>{displayError}</p>
+                      {displayCode && (
+                        <p dir="ltr" className="text-right font-mono text-[10px] text-red-200/75">
+                          {displayCode}
+                        </p>
+                      )}
+                    </div>
                   </div>
+
+                  {isUnauthorizedDomain && hostname && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/25 px-3 py-2">
+                      <code dir="ltr" className="truncate text-[11px] text-[#fff4d8]">
+                        {hostname}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyHostname()}
+                        className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border border-[#e5c57a]/40 bg-[#e5c57a]/15 px-3 text-[11px] font-medium text-[#fff4d8]"
+                      >
+                        {copiedHost ? (
+                          <Check className="h-3 w-3 text-[#e5c57a]" />
+                        ) : (
+                          <Copy className="h-3 w-3 text-[#e5c57a]" />
+                        )}
+                        <span>{copiedHost ? 'تم النسخ' : 'نسخ النطاق'}</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {isPopupBlocked && (
+                    <button
+                      type="button"
+                      onClick={() => void handleGoogleRedirect()}
+                      className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-[#e5c57a]/45 bg-[#e5c57a]/18 px-3.5 text-[11px] font-medium text-[#fff4d8]"
+                    >
+                      <ExternalLink className="h-3 w-3 text-[#e5c57a]" />
+                      <span>المتابعة عبر إعادة التوجيه</span>
+                    </button>
+                  )}
+
+                  {isProviderDisabled && (
+                    <p className="rounded-xl border border-amber-300/20 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-100">
+                      المشروع المرتبط حالياً: <code dir="ltr">gen-lang-client-0796577041</code> — افتح
+                      Authentication ← Sign-in method ← Email/Password ثم فعّله.
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -486,12 +562,11 @@ export function AuthPage({
                 </form>
               )}
 
-              {/* Google Sign-In Alternative (Already active in Firebase project) */}
               {mode !== 'forgot' && (
                 <div className="mt-5">
                   <div className="my-4 flex items-center gap-3 text-[11px] text-[#d5dce8]/45">
                     <div className="h-px flex-1 bg-white/10" />
-                    <span>أو المتابعة السريعة</span>
+                    <span>أو المتابعة عبر Google</span>
                     <div className="h-px flex-1 bg-white/10" />
                   </div>
 
@@ -521,6 +596,15 @@ export function AuthPage({
                     </svg>
                     <span>المتابعة بحساب Google</span>
                   </button>
+
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => void handleGoogleRedirect()}
+                    className="mt-2.5 w-full cursor-pointer text-center text-[11px] font-light text-[#d5dce8]/55 underline underline-offset-4 transition-colors hover:text-[#e5c57a] disabled:opacity-40"
+                  >
+                    واجهت مشكلة في النافذة المنبثقة؟ الدخول عبر إعادة التوجيه
+                  </button>
                 </div>
               )}
             </motion.div>
@@ -538,7 +622,7 @@ function InputField({
 }: {
   label: string;
   icon: typeof Mail;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   return (
     <label className="block space-y-1.5">
